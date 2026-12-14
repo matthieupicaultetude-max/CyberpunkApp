@@ -25,37 +25,62 @@ const num = (path, value, attrs = '') =>
   `<input type="number" inputmode="numeric" data-path="${path}" value="${esc(value)}" ${attrs}>`;
 const txt = (path, value, attrs = '') => `<input data-path="${path}" value="${esc(value)}" ${attrs}>`;
 
+const counter = (key, value, max, label) => `<div class="red-counter">
+  <button type="button" data-step="${key}" data-delta="-1" aria-label="${label} −1">−</button>
+  <strong>${value}<small>/${max}</small></strong>
+  <button type="button" data-step="${key}" data-delta="1" aria-label="${label} +1">+</button>
+</div>`;
+
+const gauge = (label, value, max, cls = '') =>
+  `<div class="red-gauge ${cls}"><span>${label}</span><b>${value}<small>/${max}</small></b><i><em style="width:${Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100))}%"></em></i></div>`;
+
+/** En-tête : portrait, pseudo, rôle et jauges. */
+function hero(sheet) {
+  const d = derived(sheet);
+  const wound = woundState(sheet);
+  const role = ROLES.find(([r]) => r === sheet.role);
+  const initials = (sheet.handle || sheet.role || '?').trim().slice(0, 2).toUpperCase();
+  return `<div class="red-hero">
+    <label class="red-portrait" title="Changer le portrait">
+      ${sheet.portrait ? `<img src="${sheet.portrait}" alt="">` : `<span>${esc(initials)}</span>`}
+      <input type="file" accept="image/*" data-portrait hidden>
+    </label>
+    <div class="red-hero-id">
+      ${txt('handle', sheet.handle, 'class="red-handle" maxlength="60" placeholder="Pseudo" aria-label="Pseudo"')}
+      <div class="red-hero-role">
+        <select data-path="role" aria-label="Rôle">${ROLES.map(([r]) => `<option ${r === sheet.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+        <label class="red-rank" title="Rang de la capacité de rôle">${esc(role?.[1] || 'Capacité')} ${num('roleRank', sheet.roleRank, 'min="1" max="10" aria-label="Rang"')}</label>
+      </div>
+    </div>
+    <div class="red-hero-bars">
+      ${gauge('PV', sheet.hp, d.maxHp, 'hp ' + wound.level)}
+      ${gauge('Humanité', sheet.humanity, d.maxHumanity, 'hum')}
+      <div class="red-hero-chips">
+        <span title="Chance"><small>Chance</small>${sheet.luck}/${sheet.stats.LUCK}</span>
+        <span title="Armure tête / corps"><small>PA</small>${sheet.armor.head.sp}/${sheet.armor.body.sp}</span>
+        <span title="Eurodollars"><small>eb</small>${sheet.eurodollars}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
 function vitals(sheet) {
   const d = derived(sheet);
   const wound = woundState(sheet);
-  const pct = Math.max(0, Math.min(100, (sheet.hp / d.maxHp) * 100));
   return `<section class="red-vitals">
     <div class="red-hp ${wound.level}">
       <div class="red-label">Points de vie</div>
-      <div class="red-counter">
-        <button type="button" data-step="hp" data-delta="-1" aria-label="Retirer 1 PV">−</button>
-        <strong>${sheet.hp}<small> / ${d.maxHp}</small></strong>
-        <button type="button" data-step="hp" data-delta="1" aria-label="Ajouter 1 PV">+</button>
-      </div>
-      <div class="red-bar"><span style="width:${pct}%"></span></div>
-      <small>${esc(wound.label)} · seuil grave ${d.seriouslyWounded} · sauvegarde contre la mort ${d.deathSave}</small>
+      ${counter('hp', sheet.hp, d.maxHp, 'Points de vie')}
+      <small>${esc(wound.label)} · grave sous ${d.seriouslyWounded} · sauvegarde ${d.deathSave}</small>
     </div>
     <div>
       <div class="red-label">Humanité</div>
-      <div class="red-counter">
-        <button type="button" data-step="humanity" data-delta="-1" aria-label="Retirer 1 point d’Humanité">−</button>
-        <strong>${sheet.humanity}<small> / ${d.maxHumanity}</small></strong>
-        <button type="button" data-step="humanity" data-delta="1" aria-label="Ajouter 1 point d’Humanité">+</button>
-      </div>
+      ${counter('humanity', sheet.humanity, d.maxHumanity, 'Humanité')}
       <small>EMP actuelle ${d.currentEmp} · cyberware −${d.cyberwareLoss}</small>
     </div>
     <div>
       <div class="red-label">Chance</div>
-      <div class="red-counter">
-        <button type="button" data-step="luck" data-delta="-1" aria-label="Dépenser 1 point de Chance">−</button>
-        <strong>${sheet.luck}<small> / ${sheet.stats.LUCK}</small></strong>
-        <button type="button" data-step="luck" data-delta="1" aria-label="Récupérer 1 point de Chance">+</button>
-      </div>
+      ${counter('luck', sheet.luck, sheet.stats.LUCK, 'Chance')}
       <small>Se recharge à chaque séance</small>
     </div>
     <div>
@@ -64,7 +89,7 @@ function vitals(sheet) {
         <label>Tête ${num('armor.head.sp', sheet.armor.head.sp, 'min="0" max="25"')}</label>
         <label>Corps ${num('armor.body.sp', sheet.armor.body.sp, 'min="0" max="25"')}</label>
       </div>
-      <small>${txt('armor.body.name', sheet.armor.body.name, 'placeholder="Type d’armure" maxlength="60"')}</small>
+      ${txt('armor.body.name', sheet.armor.body.name, 'placeholder="Type d’armure" maxlength="60" aria-label="Type d’armure"')}
     </div>
   </section>`;
 }
@@ -72,27 +97,46 @@ function vitals(sheet) {
 function statsView(sheet) {
   return `<section class="red-stats">${STATS.map(
     ([id, label]) => `<div class="red-stat">
-      <button type="button" class="red-roll" data-roll-stat="${id}" title="Lancer ${label}">${id}</button>
+      <button type="button" class="red-roll" data-roll-stat="${id}" title="Lancer ${label}">${id} <span aria-hidden="true">🎲</span></button>
       ${num(`stats.${id}`, sheet.stats[id], `min="0" max="12" aria-label="${label}"`)}
       <small>${label}</small>
     </div>`
   ).join('')}</section>`;
 }
 
-function skillsView(sheet) {
-  return `<section class="red-skills">${SKILL_GROUPS.map(
-    ([group, skills]) => `<div class="red-skill-group"><h4>${group}</h4>${skills
+const showAll = {};
+
+function skillsView(sheet, player) {
+  const trainedOnly = !showAll[player] && Object.values(sheet.skills).some(v => v > 0);
+  const groups = SKILL_GROUPS.map(([group, skills]) => {
+    const rows = skills.filter(([id]) => !trainedOnly || sheet.skills[id] > 0);
+    if (!rows.length) return '';
+    return `<div class="red-skill-group"><h4>${group}</h4>${rows
       .map(skill => {
         const [id, label, stat, x2] = skill;
         const level = sheet.skills[id];
+        const name = id === 'language' && sheet.lifepath?.language ? `Langue : ${esc(sheet.lifepath.language)}` : label;
         return `<div class="red-skill ${level ? 'trained' : ''}">
-          <span>${label}${x2 ? ' <em>×2</em>' : ''} <small>${stat}</small></span>
+          <span>${name}${x2 ? ' <em>×2</em>' : ''} <small>${stat}</small></span>
           ${num(`skills.${id}`, level, `min="0" max="10" aria-label="Niveau ${label}"`)}
           <button type="button" class="red-roll" data-roll-skill="${id}" title="Lancer ${label}">${skillBase(sheet, skill)}</button>
         </div>`;
       })
-      .join('')}</div>`
-  ).join('')}</section>`;
+      .join('')}</div>`;
+  }).join('');
+  return `<div class="red-filter" role="group">
+      <button type="button" data-skill-filter="trained" class="${trainedOnly ? 'is-on' : ''}">Entraînées</button>
+      <button type="button" data-skill-filter="all" class="${trainedOnly ? '' : 'is-on'}">Toutes</button>
+    </div>
+    <section class="red-skills">${groups}</section>`;
+}
+
+function lifepathView(sheet) {
+  const entries = sheet.lifepath?.entries || [];
+  if (!entries.length) {
+    return `<div class="red-empty"><p>Pas encore de parcours de vie.</p><button type="button" class="red-cta" data-go-tab="create">Créer avec l’assistant</button></div>`;
+  }
+  return `<dl class="red-life">${entries.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
 }
 
 function listView(sheet) {
@@ -145,12 +189,12 @@ const PARTS = [
   ['etat', 'État'],
   ['comp', 'Compétences'],
   ['equip', 'Équipement'],
+  ['life', 'Parcours'],
   ['notes', 'Notes'],
 ];
 const openPart = {};
 
 function sheetHtml(player, sheet, title) {
-  const role = ROLES.find(([r]) => r === sheet.role);
   const part = openPart[player] || 'etat';
   const tabs = `<div class="red-parts" role="tablist">${PARTS.map(
     ([id, label]) => `<button type="button" role="tab" data-sheet-part="${id}" aria-selected="${id === part}" class="${id === part ? 'is-on' : ''}">${label}</button>`
@@ -158,35 +202,29 @@ function sheetHtml(player, sheet, title) {
   const rollBox = `<div class="red-roll-result" data-roll-result role="status" aria-live="polite"></div>`;
   let body = '';
   if (part === 'etat') {
-    body = `<div class="red-top">
-      <div class="red-identity">
-        <label>Pseudo ${txt('handle', sheet.handle, 'maxlength="60" placeholder="Nom de rue"')}</label>
-        <label>Rôle <select data-path="role">${ROLES.map(
-          ([r]) => `<option ${r === sheet.role ? 'selected' : ''}>${r}</option>`
-        ).join('')}</select></label>
-        <label>${esc(role?.[1] || 'Capacité')} (rang) ${num('roleRank', sheet.roleRank, 'min="1" max="10"')}</label>
-      </div>
-    </div>
-    ${vitals(sheet)}
-    <h3>Caractéristiques <small>touchez pour lancer 1d10</small></h3>
-    ${statsView(sheet)}${rollBox}`;
+    body = `${vitals(sheet)}
+    <h3>Caractéristiques <small>touchez pour lancer</small></h3>
+    ${rollBox}${statsView(sheet)}`;
   } else if (part === 'comp') {
-    body = `<h3>Compétences <small>niveau · base · touchez pour lancer</small></h3>${rollBox}${skillsView(sheet)}`;
+    body = `${rollBox}${skillsView(sheet, player)}`;
   } else if (part === 'equip') {
     body = `${listView(sheet)}
     <section class="red-misc">
       <label>Eurodollars ${num('eurodollars', sheet.eurodollars, 'min="0"')}</label>
-      <label class="wide">Équipement <textarea data-path="gear" rows="4" maxlength="5000">${esc(sheet.gear)}</textarea></label>
+      <label class="wide">Équipement <textarea data-path="gear" rows="6" maxlength="5000">${esc(sheet.gear)}</textarea></label>
     </section>`;
+  } else if (part === 'life') {
+    body = lifepathView(sheet);
   } else {
     body = `<section class="red-misc">
       <label>Réputation ${num('reputation', sheet.reputation, 'min="0" max="10"')}</label>
-      <label>Points d’amélioration (PA) ${num('ip', sheet.ip, 'min="0"')}</label>
+      <label>Points d’amélioration ${num('ip', sheet.ip, 'min="0"')}</label>
       <label class="wide">Blessures critiques <textarea data-path="injuries" rows="2" maxlength="2000">${esc(sheet.injuries)}</textarea></label>
       <label class="wide">Notes <textarea data-path="notes" rows="6" maxlength="10000">${esc(sheet.notes)}</textarea></label>
-    </section>`;
+    </section>
+    ${sheet.portrait ? '<button type="button" class="text-button" data-portrait-remove>Retirer le portrait</button>' : ''}`;
   }
-  return `${title ? `<div class="eyebrow">${esc(title)}</div>` : ''}${tabs}${body}`;
+  return `${title ? `<div class="eyebrow">${esc(title)}</div>` : ''}${hero(sheet)}${tabs}${body}`;
 }
 
 /** Fiche RED d'un joueur, éditable. */
@@ -196,6 +234,20 @@ export function redSheetView(player, title = '') {
     loadSheet(player),
     title
   )}</form>`;
+}
+
+/** Portrait carré de 240 px en JPEG (léger pour la synchro). */
+async function shrinkImage(file, size = 240) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } catch {
+    return '';
+  }
 }
 
 function setPath(obj, path, value) {
@@ -244,7 +296,14 @@ function bindOne(form) {
     render();
   };
 
-  form.addEventListener('change', event => {
+  form.addEventListener('change', async event => {
+    if (event.target.matches('[data-portrait]')) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const portrait = await shrinkImage(file);
+      if (portrait) update(sheet => (sheet.portrait = portrait));
+      return;
+    }
     const el = event.target.closest('[data-path]');
     if (!el) return;
     const value = el.type === 'number' ? Number(el.value) : el.value;
@@ -267,6 +326,14 @@ function bindOne(form) {
       lastRoll = '';
       return render();
     }
+    const filter = event.target.closest('[data-skill-filter]');
+    if (filter) {
+      showAll[player] = filter.dataset.skillFilter === 'all';
+      return render();
+    }
+    const goTab = event.target.closest('[data-go-tab]');
+    if (goTab) return window.dispatchEvent(new CustomEvent('fia:go', { detail: goTab.dataset.goTab }));
+    if (event.target.closest('[data-portrait-remove]')) return update(sheet => (sheet.portrait = ''));
     const step = event.target.closest('[data-step]');
     if (step) return update(sheet => (sheet[step.dataset.step] += Number(step.dataset.delta)));
     const add = event.target.closest('[data-add]');

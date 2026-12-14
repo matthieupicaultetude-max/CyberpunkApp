@@ -245,10 +245,25 @@ Dix sections dépliables : tests de compétence (DD, critiques, modificateurs, C
 
 Quatre menus, en bas sur mobile et à gauche sur ordinateur, chacun avec ses sous-menus en pastilles (`shell.js`) :
 
-- Joueur : **Perso** (Fiche · Contacts · Dossier), **Jets**, **Ville** (Carte · Lieux · Corpos), **Règles**.
+- Joueur : **Perso** (Fiche · Création · Contacts · Dossier), **Jets**, **Ville** (Carte · Lieux · Corpos), **Règles**.
 - MJ : **Table** (Jets · Fiches J1/J2), **Ville** (Lieux · Carte · Corpos), **PNJ**, **Règles**.
 
-La fiche RED est découpée en quatre parties : État, Compétences, Équipement, Notes. Le badge de synchro et le changement de profil sont dans la barre du haut.
+La fiche RED commence par un en-tête (portrait, pseudo, rôle, jauges PV et Humanité, Chance, PA, eb) puis se découpe en cinq parties : État, Compétences (filtre « Entraînées / Toutes »), Équipement, Parcours, Notes. Le portrait est réduit à 240 px avant d'être enregistré dans la fiche. Le badge de synchro et le changement de profil sont dans la barre du haut.
+
+## Création de personnage
+
+Onglet joueur **Perso > Création** : un assistant en 8 étapes qui suit le livre de base (p. 42-118) et remplit la fiche RED à la fin.
+
+1. Méthode : Streetrat (modèle du rôle), Edgerunner (un d10 par caractéristique, 86 points de compétences sur la liste du rôle) ou Sur mesure (62 points de caractéristiques de 2 à 8, 86 points sur toutes les compétences, 2 550 + 800 eb).
+2. Pseudo et rôle (choix ou d10).
+3. Parcours de vie : région culturelle et langue natale (niveau 4), personnalité, motivations, famille, amis / ennemis / amours (1d10 − 7), but. Chaque ligne a son dé, « Tout lancer » remplit les cases vides.
+4. Parcours propre au rôle, avec ses tables conditionnelles.
+5. Caractéristiques depuis les tableaux du rôle, puis PV, seuil grave, Humanité et Chance.
+6. Compétences : points restants, coût double des ×2, minimum 2 pour les compétences de base.
+7. Équipement du rôle avec les choix « ou », armure Armorjack léger PA 11, 500 eb, cyberware et perte d'Humanité.
+8. Récapitulatif puis « Créer ma fiche » (confirmation si une fiche existe déjà).
+
+Le brouillon est synchronisé (`fia-creation-<j1|j2>`) : on peut reprendre sur un autre appareil. Données dans `creation/` (`stat-templates.js`, `lifepath.js`, `packages.js`), logique pure dans `creation/model.js` (testée dans `tests/creation.test.mjs`), interface dans `creation/wizard.js`.
 
 ## Jets
 
