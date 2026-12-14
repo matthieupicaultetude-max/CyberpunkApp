@@ -245,8 +245,8 @@ Dix sections dépliables : tests de compétence (DD, critiques, modificateurs, C
 
 Quatre menus, en bas sur mobile et à gauche sur ordinateur, chacun avec ses sous-menus en pastilles (`shell.js`) :
 
-- Joueur : **Perso** (Fiche · Création · Contacts · Dossier), **Jets**, **Ville** (Carte · Lieux · Market · Corpos), **Règles**.
-- MJ : **Table** (Jets · Fiches J1/J2), **Ville** (Lieux · Carte · Market · Corpos), **PNJ**, **Règles**.
+- Joueur : **Perso** (Fiche · Création · Contacts · Dossier), **Table** (Jets · Battlemap), **Ville** (Carte · Lieux · Market · Corpos), **Règles**.
+- MJ : **Table** (Jets · Battlemap · Fiches J1/J2), **Ville** (Lieux · Carte · Market · Corpos), **PNJ**, **Règles**.
 
 La fiche RED commence par un en-tête (portrait, pseudo, rôle, jauges PV et Humanité, Chance, PA, eb) puis se découpe en cinq parties : État, Compétences (filtre « Entraînées / Toutes »), Équipement, Parcours, Notes. Le portrait est réduit à 240 px avant d'être enregistré dans la fiche. Le badge de synchro et le changement de profil sont dans la barre du haut.
 
@@ -264,6 +264,17 @@ Onglet joueur **Perso > Création** : un assistant en 8 étapes qui suit le livr
 8. Récapitulatif puis « Créer ma fiche » (confirmation si une fiche existe déjà).
 
 Le brouillon est synchronisé (`fia-creation-<j1|j2>`) : on peut reprendre sur un autre appareil. Données dans `creation/` (`stat-templates.js`, `lifepath.js`, `packages.js`), logique pure dans `creation/model.js` (testée dans `tests/creation.test.mjs`), interface dans `creation/wizard.js`.
+
+## Battlemap
+
+Onglet **Table > Battlemap** : un plateau de jeu numérique partagé, dans l'esprit de Roll20.
+
+- Le MJ dépose une image de carte (réduite à 2 048 px en JPEG pour la synchro), règle le quadrillage (nombre de cases en largeur, décalage horizontal et vertical) et ajoute des jetons PNJ et des repères numérotés : nom, couleur, caché aux joueurs ou visible, suppression.
+- Chaque joueur place puis déplace son jeton (portrait de la fiche s'il y en a un) en le glissant ou en touchant une case. Pendant le déplacement, la distance s'affiche en cases et en mètres, avec la zone de mouvement MOVE autour du point de départ. Règles du livre : 1 case = 2 m, une diagonale compte pour 1 case.
+- Outil « 📏 Mesurer » pour toute distance, zoom à la molette ou au pincement, déplacement de la carte au doigt, bouton ⤢ pour revoir toute la carte. Le MJ peut bouger tous les jetons ; un joueur ne bouge que le sien.
+- Synchro : la carte et les jetons du MJ sous `fia-table-map-v1`, la position de chaque joueur sous `fia-table-pos-<j1|j2>` (pas de conflit quand deux joueurs bougent en même temps).
+
+Logique pure dans `battle/model.js` (testée dans `tests/battle.test.mjs`), interface dans `battle/table.js`.
 
 ## Black market
 
