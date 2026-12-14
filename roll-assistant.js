@@ -1,20 +1,10 @@
-// Assistant de jet : le joueur choisit une action, l'app pré-remplit caractéristique + compétence
-// et les malus de la fiche, propose les bonus usuels, puis lance le dé et les dégâts.
+// Onglet Jets : un dé animé au centre ; en bas, le type de lancer puis l'action.
+// L'app affiche caractéristique + compétence (et le malus de blessure) et lance 1d10.
 // Chaque jet est ajouté au journal partagé (fia-roll-log-v1), visible en direct par le MJ.
 import './roll-assistant.css';
 import { SKILL_GROUPS, STATS, skillBase } from './red-rules.js';
 import { loadSheet, sheetKey } from './red-sheet.js';
-import {
-  DIFFICULTIES,
-  WEAPON_KINDS,
-  buildCheck,
-  formula,
-  rangeBands,
-  rangeDv,
-  resolveCheck,
-  rollDamage,
-  weaponKind,
-} from './roll-model.js';
+import { WEAPON_KINDS, buildCheck, formula, resolveCheck, weaponKind } from './roll-model.js';
 
 export const LOG_KEY = 'fia-roll-log-v1';
 const LOG_SIZE = 40;
@@ -71,299 +61,157 @@ export function bindRollLog(scope = document) {
   window.addEventListener('storage', onStorage);
 }
 
-// ---------------------------------------------------------------- assistant
+// ---------------------------------------------------------------- lancer
 
-const state = {
-  action: 'skill:athletics',
-  mode: 'single',
-  band: 1,
-  target: 'dv',
-  dv: 13,
-  opposed: 15,
-  deathPenalty: 0,
-  aimed: false,
-  complementary: false,
-  extraTime: false,
-  situational: 0,
-  luck: 0,
-  result: null,
-  damage: null,
-};
-
-function parseAction(value) {
-  const [type, id] = value.split(':');
-  if (type === 'attack') return { type, weapon: id === 'brawl' ? -1 : Number(id), kind: id === 'brawl' ? 'brawl' : undefined };
-  return { type, id };
+/** Grandes catégories de lancer et leurs actions, d'après la fiche. */
+export function rollCategories(sheet) {
+  const weapons = sheet.weapons.flatMap((w, i) => {
+    const name = w.name || `arme ${i + 1}`;
+    const kind = weaponKind(w.kind);
+    const list = [[`attack:${i}:single`, `Attaquer — ${name}`]];
+    if (kind?.autofire) list.push([`attack:${i}:autofire`, `Tir automatique — ${name}`]);
+    return list;
+  });
+  return [
+    ['combat', 'Combat', [['initiative', 'Initiative'], ...weapons, ['attack:brawl:single', 'Attaquer à mains nues'], ['evade', 'Esquiver']]],
+    ['survie', 'Survie et soins', [['deathsave', 'Sauvegarde contre la mort'], ['stabilize', 'Stabiliser un blessé']]],
+    ['role', 'Rôle et réputation', [['role', `Capacité de rôle (${sheet.role})`], ['facedown', 'Face-à-face']]],
+    ...SKILL_GROUPS.map(([group, skills]) => [`group:${group}`, `Compétences — ${group}`, skills.map(sk => [`skill:${sk[0]}`, sk[1]])]),
+    ['stats', 'Caractéristiques', STATS.map(([id, label]) => [`stat:${id}`, label])],
+  ];
 }
 
-function actionOptions(sheet) {
-  const opt = (value, label) => `<option value="${value}" ${state.action === value ? 'selected' : ''}>${esc(label)}</option>`;
-  const weapons = sheet.weapons.map((w, i) => opt(`attack:${i}`, `Attaquer — ${w.name || 'arme ' + (i + 1)}`)).join('');
-  return `<optgroup label="Combat">
-      ${opt('initiative:', `Initiative (RÉF ${sheet.stats.REF})`)}
-      ${weapons}
-      ${opt('attack:brawl', 'Attaquer à mains nues')}
-      ${opt('evade:', 'Esquiver une attaque')}
-    </optgroup>
-    <optgroup label="Survie et soins">
-      ${opt('deathsave:', 'Sauvegarde contre la mort')}
-      ${opt('stabilize:', 'Stabiliser un blessé')}
-    </optgroup>
-    <optgroup label="Social et rôle">
-      ${opt('facedown:', 'Face-à-face (SF + Réputation)')}
-      ${opt('role:', `Capacité de rôle (${sheet.role} ${sheet.roleRank})`)}
-    </optgroup>
-    ${SKILL_GROUPS.map(
-      ([group, skills]) => `<optgroup label="Compétences — ${group}">${skills
-        .map(skill => opt(`skill:${skill[0]}`, `${skill[1]} (base ${skillBase(sheet, skill)})`))
-        .join('')}</optgroup>`
-    ).join('')}
-    <optgroup label="Caractéristique seule">${STATS.map(([id, label]) => opt(`stat:${id}`, `${label} (${sheet.stats[id]})`)).join('')}</optgroup>`;
-}
-
-function currentCheck(sheet) {
-  const action = parseAction(state.action);
-  if (action.type === 'attack' && action.weapon >= sheet.weapons.length) state.action = 'skill:athletics';
-  return buildCheck(sheet, { ...parseAction(state.action), mode: state.mode }, state);
-}
-
-const isRanged = check => check.type === 'attack' && !!check.kind?.ranged;
-
-/** Garde un type de cible cohérent avec l'action (portée pour une arme à distance). */
-function syncTarget(check) {
-  const ranged = isRanged(check);
-  if (ranged && !['range', 'opposed'].includes(state.target)) state.target = 'range';
-  if (!ranged && state.target === 'range') state.target = 'dv';
-}
-
-function targetDv(check) {
-  if (check.type === 'deathsave') return state.deathPenalty;
-  if (check.type === 'initiative') return null;
-  if (check.type === 'attack' && check.kind?.ranged && state.target === 'range') return rangeDv(check.kind, state.band, check.mode);
-  if (state.target === 'dv') return state.dv;
-  if (state.target === 'opposed') return state.opposed;
-  return null;
-}
-
-function attackOptions(sheet, check) {
-  const action = parseAction(state.action);
-  const weapon = action.weapon >= 0 ? sheet.weapons[action.weapon] : null;
-  const kind = check.kind;
-  let html = '';
-  if (weapon && !weapon.kind) {
-    html += `<label>Type de cette arme (enregistré sur la fiche)
-      <select data-ra="kind"><option value="">Choisir…</option>${WEAPON_KINDS.map(
-        k => `<option value="${k.id}">${esc(k.label)}</option>`
-      ).join('')}</select></label>`;
+/** Action (pour buildCheck) depuis la valeur du menu. */
+export function parseAction(value) {
+  const [type, a, b] = value.split(':');
+  if (type === 'attack') {
+    return a === 'brawl' ? { type, weapon: -1, kind: 'brawl', mode: 'single' } : { type, weapon: Number(a), mode: b || 'single' };
   }
-  if (kind?.autofire) {
-    html += `<div class="ra-choice" role="radiogroup" aria-label="Mode de tir">
-      <label><input type="radio" name="ra-mode" value="single" ${state.mode !== 'autofire' ? 'checked' : ''}> Tir simple</label>
-      <label><input type="radio" name="ra-mode" value="autofire" ${state.mode === 'autofire' ? 'checked' : ''}> Automatique</label>
-    </div>`;
-  }
-  if (kind && !kind.ranged) html += '<p class="hint">Le défenseur oppose DEX + Esquive + 1d10.</p>';
-  return html;
+  return { type, id: a };
 }
 
-function targetSection(check) {
+const state = { category: 'group:Corps', action: 'skill:athletics', result: null };
+
+function currentChoice(sheet) {
+  const categories = rollCategories(sheet);
+  let category = categories.find(([id]) => id === state.category) || categories[0];
+  if (!category[2].some(([v]) => v === state.action)) state.action = category[2][0][0];
+  state.category = category[0];
+  return { categories, category };
+}
+
+const DIE = `<svg viewBox="0 0 100 100" aria-hidden="true"><polygon class="ra-die-face" points="50,4 94,40 50,96 6,40"/>
+  <polyline class="ra-die-edge" points="6,40 50,58 94,40"/><line class="ra-die-edge" x1="50" y1="58" x2="50" y2="96"/></svg>`;
+
+function dieView(result) {
+  const cls = !result ? '' : result.critical === 'success' || result.success === true ? 'ok' : result.critical === 'failure' || result.success === false ? 'ko' : '';
+  return `<div class="ra-die3d ${cls}" data-ra-die>${DIE}<span data-ra-face>${result ? result.roll : '10'}</span></div>`;
+}
+
+function resultText(check, r) {
+  if (!r) return '<p class="ra-hint">Choisissez un lancer, puis touchez le dé.</p>';
   if (check.type === 'deathsave') {
-    return `<label>Malus (+1 par sauvegarde réussie)
-      <input type="number" min="0" max="10" data-ra="deathPenalty" value="${state.deathPenalty}"></label>
-      <p class="hint">Réussite si 1d10 ≤ CORPS ${check.target} − malus. 10 = échec.</p>`;
+    return `<p class="ra-total ${r.success ? 'ok' : 'ko'}">${r.success ? 'Sauvé' : 'Échec'}</p><p class="ra-detail">1d10 = ${r.roll} · il faut ${r.target} ou moins</p>`;
   }
-  if (check.type === 'initiative') return '<p class="hint">Le plus haut agit en premier.</p>';
-  const ranged = isRanged(check);
-  const radio = (value, label) =>
-    `<label><input type="radio" name="ra-target" value="${value}" ${state.target === value ? 'checked' : ''}> ${label}</label>`;
-  return `<div class="ra-choice" role="radiogroup" aria-label="Type de difficulté">
-      ${ranged ? radio('range', 'Portée') : radio('dv', 'DD')}
-      ${radio('opposed', ranged ? 'Esquive' : 'Opposé')}
-      ${ranged ? '' : radio('none', 'Aucune')}
-    </div>
-    ${
-      state.target === 'range' && ranged
-        ? `<label>Distance <select data-ra="band">${rangeBands
-            .map((b, i) => {
-              const dv = rangeDv(check.kind, i, check.mode);
-              return `<option value="${i}" ${state.band === i ? 'selected' : ''} ${dv == null ? 'disabled' : ''}>${b} m${dv == null ? ' (hors de portée)' : ` — DD ${dv}`}</option>`;
-            })
-            .join('')}</select></label>`
-        : ''
-    }
-    ${
-      state.target === 'dv'
-        ? `<label>Difficulté <select data-ra="dv">${DIFFICULTIES.map(
-            ([v, l]) => `<option value="${v}" ${state.dv === v ? 'selected' : ''}>${l} — DD ${v}</option>`
-          ).join('')}</select></label>`
-        : ''
-    }
-    ${
-      state.target === 'opposed'
-        ? `<label>Jet adverse <input type="number" min="0" max="60" data-ra="opposed" value="${state.opposed}"></label>`
-        : ''
-    }`;
-}
-
-function modifiers(sheet, check) {
-  if (check.type === 'deathsave') return '';
-  const box = (key, label, disabled = false) =>
-    `<label class="ra-check"><input type="checkbox" data-ra="${key}" ${state[key] ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
-  const attack = check.type === 'attack' && check.mode !== 'autofire';
-  return `<div class="ra-mods">
-    ${attack ? box('aimed', 'Tir visé −8') : ''}
-    ${box('complementary', 'Complémentaire +1')}
-    ${box('extraTime', 'Temps ×4 +1')}
-    <div class="ra-stepper"><span>Conditions difficiles −2</span>
-      <button type="button" data-ra-step="situational" data-delta="-1" aria-label="Retirer">−</button><b>${state.situational}</b>
-      <button type="button" data-ra-step="situational" data-delta="1" aria-label="Ajouter">+</button></div>
-    <div class="ra-stepper"><span>Chance <small>(reste ${sheet.luck})</small></span>
-      <button type="button" data-ra-step="luck" data-delta="-1" aria-label="Retirer">−</button><b>${Math.min(state.luck, sheet.luck)}</b>
-      <button type="button" data-ra-step="luck" data-delta="1" aria-label="Ajouter">+</button></div>
-  </div>`;
-}
-
-function resultView(check) {
-  const r = state.result;
-  if (!r) return '';
-  if (check.type === 'deathsave' && r.deathsave) {
-    return `<div class="ra-result ${r.success ? 'ok' : 'ko'}"><span class="ra-die">${r.roll}</span>
-      <div><strong>${r.success ? 'Sauvé pour ce tour' : 'Échec : le personnage meurt'}</strong>
-      <small>1d10 = ${r.roll} contre ${r.target} ou moins</small></div></div>`;
-  }
-  const crit = r.critical === 'success' ? ` + ${r.extra} (10 !)` : r.critical === 'failure' ? ` − ${-r.extra} (1 !)` : '';
-  const verdict = r.success === null ? '' : r.success ? `Réussite (marge ${r.margin})` : 'Échec';
-  let damage = '';
-  if (check.type === 'attack' && r.success) {
-    damage = state.damage
-      ? `<div class="ra-damage"><strong>Dégâts : ${state.damage.total}</strong> <small>${esc(state.damage.formula)} → ${state.damage.rolls.join(', ')}</small>
-          ${state.damage.critical ? '<p class="ra-crit">Deux 6 : blessure critique ! +5 dégâts directs, table Corps (ou Tête si tir visé).</p>' : ''}
-          ${state.aimed && check.mode !== 'autofire' ? '<p class="hint">Tir visé à la tête : doublez les dégâts qui passent l’armure de tête.</p>' : ''}
-          ${state.damage.halfArmor ? '<p class="hint">Arme de mêlée : n’applique que la moitié de l’armure (arrondi sup.).</p>' : '<p class="hint">Retirez le PA de l’armure de la cible, puis elle perd 1 PA si des dégâts passent.</p>'}
-        </div>`
-      : `<button type="button" class="ra-roll secondary" data-ra-damage>Lancer les dégâts${check.weapon?.damage || check.mode === 'autofire' ? '' : ' (renseignez les dégâts de l’arme sur la fiche)'}</button>`;
-  }
-  return `<div class="ra-result ${r.success === null ? '' : r.success ? 'ok' : 'ko'}"><span class="ra-die">${r.roll}</span>
-    <div><strong>Total ${r.total}${verdict ? ' · ' + verdict : ''}</strong>
-    <small>${check.base} + d10 (${r.roll})${crit}${r.dv != null ? ` contre DD ${r.dv}` : ''}</small></div></div>${damage}`;
+  const crit = r.critical === 'success' ? `<p class="ra-crit ok">10 ! On relance : +${r.extra}</p>` : r.critical === 'failure' ? `<p class="ra-crit ko">1 ! On relance : −${-r.extra}</p>` : '';
+  return `<p class="ra-total">${r.total}</p><p class="ra-detail">${check.base} + ${r.roll}${r.extra ? (r.extra > 0 ? ' + ' : ' − ') + Math.abs(r.extra) : ''}</p>${crit}`;
 }
 
 function assistantHtml(player) {
   const sheet = loadSheet(player);
-  const check = currentCheck(sheet);
-  syncTarget(check);
-  const dv = targetDv(check);
-  const sum =
-    check.type === 'deathsave'
-      ? `1d10 ≤ ${check.target - (state.deathPenalty || 0)}`
-      : `${formula(check)} = <b>${check.base}</b> + 1d10${dv != null && state.target !== 'none' ? ` contre <b>${dv}</b>` : ''}`;
-  return `<div class="ra-step"><h3>Action</h3>
-      <select data-ra="action" aria-label="Action">${actionOptions(sheet)}</select>
-      ${check.type === 'attack' ? attackOptions(sheet, check) : ''}
+  const { categories, category } = currentChoice(sheet);
+  const action = parseAction(state.action);
+  const check = buildCheck(sheet, action);
+  const weapon = action.type === 'attack' && action.weapon >= 0 ? sheet.weapons[action.weapon] : null;
+  const needsKind = weapon && !weaponKind(weapon.kind);
+  const sum = check.type === 'deathsave' ? `Corps ${check.target} · réussite si 1d10 ≤ ${check.target}` : `${formula(check)} = <b>${check.base}</b> + 1d10`;
+  return `<div class="ra-stage">
+      <button type="button" class="ra-die-button" data-ra-roll aria-label="Lancer 1d10">${dieView(state.result)}</button>
+      <div class="ra-out" aria-live="polite" data-ra-out>${resultText(check, state.result)}</div>
     </div>
-    <div class="ra-step"><h3>Contre</h3>${targetSection(check)}</div>
-    ${check.type === 'deathsave' ? '' : `<div class="ra-step"><h3>Modificateurs</h3>${modifiers(sheet, check)}</div>`}
-    <div class="ra-summary"><span>${sum}</span>
-      <button type="button" class="ra-roll" data-ra-roll>🎲 Lancer 1d10</button></div>
-    <div data-ra-result aria-live="polite">${resultView(check)}</div>
-    <h3 class="ra-log-title">Derniers jets</h3>
-    <div data-ra-log>${logItems(readLog().slice(0, 3))}</div>`;
+    <div class="ra-bar">
+      <label><span class="sr-only">Type de lancer</span><select data-ra="category">${categories
+        .map(([id, label]) => `<option value="${id}" ${id === category[0] ? 'selected' : ''}>${esc(label)}</option>`)
+        .join('')}</select></label>
+      <label><span class="sr-only">Action</span><select data-ra="action">${category[2]
+        .map(([v, label]) => `<option value="${v}" ${v === state.action ? 'selected' : ''}>${esc(label)}</option>`)
+        .join('')}</select></label>
+      ${needsKind ? `<label class="ra-kind">Type d’arme <select data-ra="kind"><option value="">Choisir…</option>${WEAPON_KINDS.map(k => `<option value="${k.id}">${esc(k.label)}</option>`).join('')}</select></label>` : ''}
+      <p class="ra-sum">${sum}</p>
+      <button type="button" class="ra-roll" data-ra-roll>Lancer 1d10</button>
+    </div>`;
 }
 
 export function rollAssistantView(player) {
-  return `<section class="panel roll-assistant" data-roll-assistant="${player}">${assistantHtml(player)}</section>`;
+  return `<section class="roll-assistant" data-roll-assistant="${player}">${assistantHtml(player)}</section>`;
 }
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function bindRollAssistant(scope = document) {
   const root = scope.querySelector('[data-roll-assistant]');
   if (!root) return;
   const player = root.dataset.rollAssistant;
   const render = () => (root.innerHTML = assistantHtml(player));
-  const reset = () => {
-    state.result = null;
-    state.damage = null;
-  };
+  let rolling = false;
 
   root.addEventListener('change', event => {
     const el = event.target;
-    if (el.name === 'ra-mode') state.mode = el.value;
-    else if (el.name === 'ra-target') state.target = el.value;
+    if (el.dataset.ra === 'category') state.category = el.value;
+    else if (el.dataset.ra === 'action') state.action = el.value;
     else if (el.dataset.ra === 'kind') {
       const sheet = loadSheet(player);
-      const index = parseAction(state.action).weapon;
-      if (sheet.weapons[index] && weaponKind(el.value)) {
-        sheet.weapons[index].kind = el.value;
+      const action = parseAction(state.action);
+      if (sheet.weapons[action.weapon] && weaponKind(el.value)) {
+        sheet.weapons[action.weapon].kind = el.value;
         localStorage.setItem(sheetKey(player), JSON.stringify(sheet));
       }
-    } else if (el.dataset.ra) {
-      const key = el.dataset.ra;
-      state[key] = el.type === 'checkbox' ? el.checked : ['band', 'dv', 'opposed', 'deathPenalty'].includes(key) ? Number(el.value) : el.value;
-      if (key === 'action') {
-        state.mode = 'single';
-        state.aimed = false;
-      }
     }
-    reset();
+    state.result = null;
     render();
   });
 
   root.addEventListener('click', event => {
-    const step = event.target.closest('[data-ra-step]');
-    if (step) {
-      const key = step.dataset.raStep;
-      const max = key === 'luck' ? loadSheet(player).luck : 10;
-      state[key] = Math.max(0, Math.min(max, state[key] + Number(step.dataset.delta)));
-      reset();
-      return render();
-    }
-    if (event.target.closest('[data-ra-roll]')) {
-      const sheet = loadSheet(player);
-      const check = currentCheck(sheet);
-      syncTarget(check);
-      const dv = state.target === 'none' ? null : targetDv(check);
-      const result = resolveCheck(check, check.type === 'deathsave' ? state.deathPenalty : dv);
-      state.result = { ...result, deathsave: check.type === 'deathsave' };
-      state.damage = null;
-      // La Chance dépensée est retirée de la réserve de la fiche.
-      if (check.luck) {
-        sheet.luck -= check.luck;
-        localStorage.setItem(sheetKey(player), JSON.stringify(sheet));
-        state.luck = 0;
-      }
-      const who = sheet.handle || player.toUpperCase();
-      addLog({
-        who,
-        player,
-        label: check.label,
-        detail:
-          check.type === 'deathsave'
-            ? `1d10 = ${result.roll} (≤ ${result.target})`
-            : `${check.base} + ${result.roll}${result.extra ? (result.extra > 0 ? ' + ' : ' − ') + Math.abs(result.extra) : ''} = ${result.total}${result.dv != null ? ` contre ${result.dv}` : ''}`,
-        outcome: result.success === null ? '' : result.success ? 'réussite' : 'échec',
-      });
-      return render();
-    }
-    if (event.target.closest('[data-ra-damage]')) {
-      const sheet = loadSheet(player);
-      const check = currentCheck(sheet);
-      const damage = rollDamage(check, state.result, sheet);
-      if (!damage) return;
-      state.damage = damage;
-      addLog({
-        who: sheet.handle || player.toUpperCase(),
-        player,
-        label: `Dégâts — ${check.weapon?.name || 'mains nues'}`,
-        detail: `${damage.formula} = ${damage.total}${damage.critical ? ' · blessure critique' : ''}`,
-        outcome: '',
-      });
+    if (!event.target.closest('[data-ra-roll]') || rolling) return;
+    const sheet = loadSheet(player);
+    currentChoice(sheet);
+    const check = buildCheck(sheet, parseAction(state.action));
+    const result = resolveCheck(check, check.type === 'deathsave' ? 0 : undefined);
+    const finish = () => {
+      rolling = false;
+      state.result = result;
       render();
-    }
+      root.querySelector('[data-ra-die]')?.classList.add('landed');
+    };
+    addLog({
+      who: sheet.handle || player.toUpperCase(),
+      player,
+      label: check.label,
+      detail:
+        check.type === 'deathsave'
+          ? `1d10 = ${result.roll} (≤ ${result.target})`
+          : `${check.base} + ${result.roll}${result.extra ? (result.extra > 0 ? ' + ' : ' − ') + Math.abs(result.extra) : ''} = ${result.total}`,
+      outcome: check.type === 'deathsave' ? (result.success ? 'réussite' : 'échec') : '',
+    });
+    if (reducedMotion()) return finish();
+    // Animation : le dé tourne et affiche des faces au hasard, puis s'arrête sur le résultat.
+    rolling = true;
+    state.result = null;
+    render();
+    const die = root.querySelector('[data-ra-die]');
+    const face = root.querySelector('[data-ra-face]');
+    die.classList.add('rolling');
+    root.querySelector('[data-ra-out]').innerHTML = '<p class="ra-hint">…</p>';
+    const timer = setInterval(() => (face.textContent = 1 + Math.floor(Math.random() * 10)), 70);
+    setTimeout(() => {
+      clearInterval(timer);
+      finish();
+    }, 900);
   });
 
   const onStorage = event => {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
-    if (event.key === LOG_KEY) root.querySelector('[data-ra-log]').innerHTML = logItems(readLog().slice(0, 3));
-    if (event.key === sheetKey(player) && !root.contains(document.activeElement)) render();
+    if (event.key === sheetKey(player) && !rolling && !root.contains(document.activeElement)) render();
   };
   window.addEventListener('storage', onStorage);
 }

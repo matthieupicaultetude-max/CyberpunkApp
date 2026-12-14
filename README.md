@@ -250,13 +250,11 @@ Quatre menus, en bas sur mobile et à gauche sur ordinateur, chacun avec ses sou
 
 La fiche RED est découpée en quatre parties : État, Compétences, Équipement, Notes. Le badge de synchro et le changement de profil sont dans la barre du haut.
 
-## Aide au jeu : jets pré-remplis
+## Jets
 
-Onglet joueur **Jets** : on choisit ce que fait le personnage (compétence, attaque avec une arme de la fiche, initiative, esquive, sauvegarde contre la mort, stabiliser, face-à-face, capacité de rôle ou caractéristique seule). L'app additionne la caractéristique et la compétence de la fiche RED, applique les malus de blessure, et propose les options : tir visé (−8), tir automatique, compétence complémentaire (+1), temps supplémentaire (+1), conditions difficiles (−2 chacune) et points de Chance (retirés de la fiche). La cible est un DD, le DD de portée de l'arme ou un jet adverse. Le d10 gère les critiques (10 relance et ajoute, 1 relance et retire) ; en cas de touche, on lance les dégâts (2d6 × marge en automatique) avec détection des blessures critiques (deux 6).
+Onglet joueur **Jets** : un d10 animé au centre. En bas, on choisit le type de lancer (Combat, Survie et soins, Rôle et réputation, un groupe de compétences ou Caractéristiques), puis l'action. L'app affiche directement caractéristique + compétence (avec le malus de blessure éventuel) et lance le dé en touchant le bouton ou le dé lui-même. Critiques sur 10 et 1, sauvegarde contre la mort (1d10 ≤ CORPS). Pas de DD ni de jet opposé : la table s'en charge.
 
-Chaque jet part dans un journal partagé (`fia-roll-log-v1`, synchronisé) que le MJ suit en direct dans l'onglet **JETS**. Le type d'arme (pistolet, fusil d'assaut, mêlée…) se règle dans la fiche RED ou directement dans l'assistant. Logique pure dans `roll-model.js` (testée), interface dans `roll-assistant.js`.
-
-Vérification : `npm test` (structure des sections, tableaux de portée complets). Parcours Chromium : 10 sections, recherche avec et sans accents, message « aucun résultat », tableau défilant sans débordement à 390 px, onglet MJ, aucune erreur JavaScript.
+Chaque jet part dans le journal partagé (`fia-roll-log-v1`, synchronisé) que le MJ suit en direct dans **Table > Jets**. Le type d'arme se règle dans la fiche RED ou au premier jet d'attaque. Logique pure dans `roll-model.js` (testée), interface dans `roll-assistant.js`.
 
 ## Interface joueur — trois onglets
 
