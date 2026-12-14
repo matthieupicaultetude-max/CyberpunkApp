@@ -2,6 +2,7 @@
 // Chaque fiche est enregistrée sous fia-red-sheet-<joueur>, donc synchronisée avec la campagne :
 // le MJ voit et peut corriger les fiches des joueurs en direct.
 import './red-sheet.css';
+import { WEAPON_KINDS } from './roll-model.js';
 import { ROLES, SKILL_GROUPS, STATS, derived, maxHp, normalizeSheet, rollCheck, skillBase, woundState } from './red-rules.js';
 
 export const sheetKey = player => `fia-red-sheet-${player}`;
@@ -99,11 +100,14 @@ function listView(sheet) {
     <div>
       <h3>Armes</h3>
       <div class="red-table red-weapons">
-        <div class="red-row head"><span>Arme</span><span>Dégâts</span><span>CdT</span><span>Munitions</span><span>Notes</span><span></span></div>
+        <div class="red-row head"><span>Arme</span><span>Type</span><span>Dégâts</span><span>CdT</span><span>Munitions</span><span>Notes</span><span></span></div>
         ${sheet.weapons
           .map(
             (w, i) => `<div class="red-row">
           ${txt(`weapons.${i}.name`, w.name, 'maxlength="60" aria-label="Arme"')}
+          <select data-path="weapons.${i}.kind" aria-label="Type d’arme"><option value="">—</option>${WEAPON_KINDS.map(
+            k => `<option value="${k.id}" ${k.id === w.kind ? 'selected' : ''}>${esc(k.label)}</option>`
+          ).join('')}</select>
           ${txt(`weapons.${i}.damage`, w.damage, 'maxlength="20" placeholder="3d6" aria-label="Dégâts"')}
           ${txt(`weapons.${i}.rof`, w.rof, 'maxlength="6" placeholder="2" aria-label="Cadence de tir"')}
           ${txt(`weapons.${i}.ammo`, w.ammo, 'maxlength="20" aria-label="Munitions"')}

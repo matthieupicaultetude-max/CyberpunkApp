@@ -1,0 +1,41 @@
+.roll-assistant { display: grid; gap: 14px; padding: 22px; color: #e2e2dc; min-width: 0; }
+.roll-assistant h3 { margin: 0 0 8px; font: 600 11px/1.6 monospace; letter-spacing: 0.14em; text-transform: uppercase; color: #c8ff3d; }
+.roll-assistant .ra-log-title { color: #a8a8a2; margin-top: 8px; }
+.ra-step { display: grid; gap: 10px; padding: 14px; border: 1px solid #2e2e2e; background: #0b0b0b; }
+.roll-assistant select, .roll-assistant input[type='number'] {
+  width: 100%; padding: 10px; border: 1px solid #3a3a3a; background: #0d0d0d; color: #eee; font: 15px system-ui, sans-serif;
+}
+.roll-assistant label { display: grid; gap: 6px; font: 11px/1.5 monospace; color: #a8a8a2; }
+.ra-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.ra-choice label, .ra-check { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #333; font: 13px system-ui, sans-serif; color: #ddd; cursor: pointer; }
+.ra-choice label:has(input:checked), .ra-check:has(input:checked) { border-color: #c8ff3d; color: #fff; }
+.ra-mods { display: grid; gap: 8px; }
+.ra-stepper { display: flex; align-items: center; gap: 10px; font: 13px system-ui, sans-serif; color: #ddd; }
+.ra-stepper span { flex: 1; }
+.ra-stepper button { width: 34px; height: 34px; border: 1px solid #555; background: #151515; color: #eee; font-size: 18px; }
+.ra-stepper b { min-width: 18px; text-align: center; font-family: ui-monospace, monospace; }
+.ra-summary { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 14px; border: 1px solid #c8ff3d66; background: #111; font: 13px/1.5 ui-monospace, monospace; }
+.ra-summary b { color: #fff; font-size: 16px; }
+.ra-roll { padding: 12px 18px; border: 0; background: #c8ff3d; color: #000; font: 700 14px system-ui, sans-serif; }
+.ra-roll.secondary { background: transparent; border: 1px solid #c8ff3d; color: #c8ff3d; justify-self: start; }
+.ra-result { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid #444; background: #0b0b0b; }
+.ra-result.ok { border-color: #c8ff3d; }
+.ra-result.ko { border-color: #ff4d6d; }
+.ra-result strong { display: block; font-size: 18px; color: #fff; }
+.ra-result small { color: #a8a8a2; font: 12px ui-monospace, monospace; }
+.ra-die { display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid currentColor; font: 700 24px ui-monospace, monospace; color: #fff; flex: none; }
+.ra-result.ok .ra-die { color: #c8ff3d; }
+.ra-result.ko .ra-die { color: #ff4d6d; }
+.ra-damage { margin-top: 10px; padding: 12px 14px; border: 1px dashed #ff8090; }
+.ra-damage strong { font-size: 18px; color: #fff; }
+.ra-damage small { color: #a8a8a2; font: 12px ui-monospace, monospace; }
+.ra-crit { color: #ff8090; font-weight: 600; }
+.roll-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.roll-log li { padding: 8px 10px; border-left: 3px solid #444; background: #0b0b0b; font-size: 13px; color: #cfcfca; }
+.roll-log li.ok { border-left-color: #c8ff3d; }
+.roll-log li.ko { border-left-color: #ff4d6d; }
+.roll-log li b { color: #fff; }
+.roll-log-meta { display: block; font: 10px monospace; color: #8f8f8a; }
+.roll-log-panel { padding: 22px; display: grid; gap: 12px; }
+@media (max-width: 560px) { .roll-assistant { padding: 14px; } }
