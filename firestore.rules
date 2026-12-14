@@ -1,0 +1,10 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /campaigns/{code}/{document=**} {
+      allow read, write: if request.auth != null
+        && code.matches('^[A-Z0-9-]{4,24}$');
+    }
+  }
+}
