@@ -70,3 +70,30 @@ test('résolution : touche, armure, blessure critique, mêlée', () => {
   const m = resolveAttack(attackPreview(f, 1, g, 1), g, seq([0.95, 0.5, 0.0, 0.0, 0.0, 0.0]));
   assert.equal(m.sp, 2);
 });
+
+import { BAND_CELLS, dvColor, movePace, nextTurn, normalizeInit, rangeRings, rollInitiative } from '../battle/combat.js';
+
+test('anneaux de portée, couleurs, allures', () => {
+  assert.deepEqual(BAND_CELLS.slice(0, 3), [3, 6, 12]);
+  const rings = rangeRings({ kind: 'handgun' });
+  assert.deepEqual(rings[0], { min: 1, max: 3, dv: 13 });
+  assert.equal(rings[1].min, 4);
+  assert.ok(rings.every(r => r.dv !== null));
+  assert.ok(rangeRings({ kind: 'melee' })[0].melee);
+  assert.equal(rangeRings({ kind: 'assault', autofire: 10 }, 'autofire')[0].dv, 22);
+  assert.notEqual(dvColor(13), dvColor(30));
+  assert.equal(movePace(4, 5), 'marche');
+  assert.equal(movePace(9, 5), 'course');
+  assert.equal(movePace(11, 5), 'trop loin');
+});
+
+test('initiative et tours', () => {
+  const order = rollInitiative([{ id: 'a', ref: 8 }, { id: 'b', ref: 4 }], seq([0.0, 0.5, 0.95, 0.2]));
+  // a : 8 + (1 − 3) = 6 ; b : 4 + (10 + 3) = 17
+  assert.deepEqual(order.map(o => o.id), ['b', 'a']);
+  let init = normalizeInit({ order, round: 1, current: 0 });
+  init = nextTurn(init);
+  assert.equal(init.current, 1);
+  init = nextTurn(init);
+  assert.deepEqual([init.current, init.round], [0, 2]);
+});
