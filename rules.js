@@ -39,10 +39,10 @@ function table(title, rows) {
 export function rulesView() {
   return `<section class="rules panel" data-rules>
     <div class="rules-head">
-      <label class="rules-search">Rechercher une règle
-        <input type="search" data-rules-search placeholder="ex. sauvegarde, tir visé, netrunner…" autocomplete="off">
+      <label class="rules-search"><span class="sr-only">Rechercher une règle</span>
+        <input type="search" data-rules-search placeholder="🔍 Rechercher : sauvegarde, tir visé…" autocomplete="off">
       </label>
-      <p class="hint" data-rules-count>Cyberpunk RED, règles de base condensées.</p>
+      <p class="hint" data-rules-count></p>
     </div>
     ${ruleSections
       .map(
@@ -89,6 +89,6 @@ export function bindRules(scope = document) {
       if (terms.length) section.open = any;
     });
     root.querySelector('[data-rules-empty]').hidden = shown > 0;
-    count.textContent = terms.length ? `${shown} résultat${shown > 1 ? 's' : ''}` : 'Cyberpunk RED, règles de base condensées.';
+    count.textContent = terms.length ? `${shown} résultat${shown > 1 ? 's' : ''}` : '';
   });
 }

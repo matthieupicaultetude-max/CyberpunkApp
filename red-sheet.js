@@ -140,11 +140,26 @@ function listView(sheet) {
   </section>`;
 }
 
+// Sous-partie affichée de chaque fiche (par joueur).
+const PARTS = [
+  ['etat', 'État'],
+  ['comp', 'Compétences'],
+  ['equip', 'Équipement'],
+  ['notes', 'Notes'],
+];
+const openPart = {};
+
 function sheetHtml(player, sheet, title) {
   const role = ROLES.find(([r]) => r === sheet.role);
-  return `<div class="red-top">
+  const part = openPart[player] || 'etat';
+  const tabs = `<div class="red-parts" role="tablist">${PARTS.map(
+    ([id, label]) => `<button type="button" role="tab" data-sheet-part="${id}" aria-selected="${id === part}" class="${id === part ? 'is-on' : ''}">${label}</button>`
+  ).join('')}</div>`;
+  const rollBox = `<div class="red-roll-result" data-roll-result role="status" aria-live="polite"></div>`;
+  let body = '';
+  if (part === 'etat') {
+    body = `<div class="red-top">
       <div class="red-identity">
-        ${title ? `<div class="eyebrow">${esc(title)}</div>` : ''}
         <label>Pseudo ${txt('handle', sheet.handle, 'maxlength="60" placeholder="Nom de rue"')}</label>
         <label>Rôle <select data-path="role">${ROLES.map(
           ([r]) => `<option ${r === sheet.role ? 'selected' : ''}>${r}</option>`
@@ -152,20 +167,26 @@ function sheetHtml(player, sheet, title) {
         <label>${esc(role?.[1] || 'Capacité')} (rang) ${num('roleRank', sheet.roleRank, 'min="1" max="10"')}</label>
       </div>
     </div>
-    <div class="red-roll-result" data-roll-result role="status" aria-live="polite">Touchez une caractéristique ou une compétence pour lancer 1d10.</div>
     ${vitals(sheet)}
-    ${statsView(sheet)}
-    <h3>Compétences <small>niveau · base (car. + niveau)</small></h3>
-    ${skillsView(sheet)}
-    ${listView(sheet)}
+    <h3>Caractéristiques <small>touchez pour lancer 1d10</small></h3>
+    ${statsView(sheet)}${rollBox}`;
+  } else if (part === 'comp') {
+    body = `<h3>Compétences <small>niveau · base · touchez pour lancer</small></h3>${rollBox}${skillsView(sheet)}`;
+  } else if (part === 'equip') {
+    body = `${listView(sheet)}
     <section class="red-misc">
       <label>Eurodollars ${num('eurodollars', sheet.eurodollars, 'min="0"')}</label>
+      <label class="wide">Équipement <textarea data-path="gear" rows="4" maxlength="5000">${esc(sheet.gear)}</textarea></label>
+    </section>`;
+  } else {
+    body = `<section class="red-misc">
       <label>Réputation ${num('reputation', sheet.reputation, 'min="0" max="10"')}</label>
       <label>Points d’amélioration (PA) ${num('ip', sheet.ip, 'min="0"')}</label>
       <label class="wide">Blessures critiques <textarea data-path="injuries" rows="2" maxlength="2000">${esc(sheet.injuries)}</textarea></label>
-      <label class="wide">Équipement <textarea data-path="gear" rows="4" maxlength="5000">${esc(sheet.gear)}</textarea></label>
-      <label class="wide">Notes <textarea data-path="notes" rows="4" maxlength="10000">${esc(sheet.notes)}</textarea></label>
+      <label class="wide">Notes <textarea data-path="notes" rows="6" maxlength="10000">${esc(sheet.notes)}</textarea></label>
     </section>`;
+  }
+  return `${title ? `<div class="eyebrow">${esc(title)}</div>` : ''}${tabs}${body}`;
 }
 
 /** Fiche RED d'un joueur, éditable. */
@@ -188,7 +209,7 @@ function setPath(obj, path, value) {
 export function redSummary(player) {
   const sheet = loadSheet(player);
   const d = derived(sheet);
-  return `${esc(sheet.handle || '—')} · ${esc(sheet.role)} ${sheet.roleRank} · PV ${sheet.hp}/${d.maxHp} · Hum. ${sheet.humanity}/${d.maxHumanity}`;
+  return `${esc(sheet.role)} ${sheet.roleRank} · PV ${sheet.hp}/${d.maxHp} · Hum. ${sheet.humanity}/${d.maxHumanity}`;
 }
 
 /** Active toutes les fiches RED présentes dans la page ; renvoie une fonction d'arrêt. */
@@ -209,7 +230,7 @@ function bindOne(form) {
     const path = active?.dataset?.path;
     const typed = path && active.matches('input, textarea') ? active.value : null;
     form.innerHTML = sheetHtml(player, loadSheet(player), title);
-    if (lastRoll) form.querySelector('[data-roll-result]').innerHTML = lastRoll;
+    if (lastRoll && form.querySelector('[data-roll-result]')) form.querySelector('[data-roll-result]').innerHTML = lastRoll;
     const again = path && form.querySelector(`[data-path="${path}"]`);
     if (again) {
       if (typed !== null) again.value = typed;
@@ -240,6 +261,12 @@ function bindOne(form) {
   });
 
   form.addEventListener('click', event => {
+    const partButton = event.target.closest('[data-sheet-part]');
+    if (partButton) {
+      openPart[player] = partButton.dataset.sheetPart;
+      lastRoll = '';
+      return render();
+    }
     const step = event.target.closest('[data-step]');
     if (step) return update(sheet => (sheet[step.dataset.step] += Number(step.dataset.delta)));
     const add = event.target.closest('[data-add]');
