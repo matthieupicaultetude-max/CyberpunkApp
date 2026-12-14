@@ -117,6 +117,9 @@ export const SKILL_GROUPS = [
 
 export const SKILLS = SKILL_GROUPS.flatMap(([, skills]) => skills);
 
+// Types d'arme reconnus par l'assistant de jet (voir roll-model.js).
+export const WEAPON_KIND_IDS = ['handgun', 'smg', 'shotgun', 'assault', 'sniper', 'bow', 'grenade', 'rocket', 'melee', 'brawl', 'martial'];
+
 const clampInt = (value, min, max, fallback) => {
   const n = Math.trunc(Number(value));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -221,6 +224,7 @@ export function normalizeSheet(input) {
     },
     weapons: (Array.isArray(input.weapons) ? input.weapons : []).slice(0, 12).map(w => ({
       name: text(w?.name, 60),
+      kind: WEAPON_KIND_IDS.includes(w?.kind) ? w.kind : '',
       damage: text(w?.damage, 20),
       rof: text(w?.rof, 6),
       ammo: text(w?.ammo, 20),
