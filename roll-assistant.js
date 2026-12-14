@@ -160,7 +160,7 @@ function favoritesView(player, sheet, categories) {
           return `<button type="button" data-ra-pick="${esc(value)}" class="${value === state.action ? 'is-on' : ''}"><span>${esc(found.label.replace(/^Attaquer — /, ''))}</span><b>${base}</b></button>`;
         })
         .join('')
-    : '<p class="ra-fav-empty">Touchez ☆ en bas pour ajouter un favori.</p>';
+    : '<p class="ra-fav-empty">Touchez « ☆ Ajouter aux favoris » au-dessus du dé.</p>';
   return `<div class="ra-favs" role="navigation" aria-label="Jets favoris"><h3>★ Favoris</h3>${list}</div>`;
 }
 
@@ -174,6 +174,8 @@ function assistantHtml(player) {
   const sum = check.type === 'deathsave' ? `Corps ${check.target} · réussite si 1d10 ≤ ${check.target}` : `${formula(check)} = <b>${check.base}</b> + 1d10`;
   const isFav = readFavorites(player).includes(state.action);
   return `<div class="ra-main">${favoritesView(player, sheet, categories)}<div class="ra-stage">
+      <div class="ra-current"><strong>${esc(category[2].find(([v]) => v === state.action)?.[1] || '')}</strong>
+        <button type="button" class="ra-star ${isFav ? 'is-on' : ''}" data-ra-fav aria-pressed="${isFav}">${isFav ? '★ Favori' : '☆ Ajouter aux favoris'}</button></div>
       <button type="button" class="ra-die-button" data-ra-roll aria-label="Lancer 1d10">${dieView(state.result)}</button>
       <div class="ra-out" aria-live="polite" data-ra-out>${resultText(check, state.result)}</div>
     </div></div>
@@ -181,9 +183,9 @@ function assistantHtml(player) {
       <label><span class="sr-only">Type de lancer</span><select data-ra="category">${categories
         .map(([id, label]) => `<option value="${id}" ${id === category[0] ? 'selected' : ''}>${esc(label)}</option>`)
         .join('')}</select></label>
-      <div class="ra-action-row"><label><span class="sr-only">Action</span><select data-ra="action">${category[2]
+      <label><span class="sr-only">Action</span><select data-ra="action">${category[2]
         .map(([v, label]) => `<option value="${v}" ${v === state.action ? 'selected' : ''}>${esc(label)}</option>`)
-        .join('')}</select></label><button type="button" class="ra-star ${isFav ? 'is-on' : ''}" data-ra-fav aria-pressed="${isFav}" aria-label="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${isFav ? '★' : '☆'}</button></div>
+        .join('')}</select></label>
       ${needsKind ? `<label class="ra-kind">Type d’arme <select data-ra="kind"><option value="">Choisir…</option>${WEAPON_KINDS.map(k => `<option value="${k.id}">${esc(k.label)}</option>`).join('')}</select></label>` : ''}
       <p class="ra-sum">${sum}</p>
       <button type="button" class="ra-roll" data-ra-roll>Lancer 1d10</button>
