@@ -196,6 +196,8 @@ export function emptySheet() {
     ip: 0,
     injuries: '',
     notes: '',
+    portrait: '',
+    lifepath: { language: '', entries: [] },
   };
   sheet.hp = maxHp(stats);
   sheet.humanity = stats.EMP * 10;
@@ -241,6 +243,15 @@ export function normalizeSheet(input) {
     ip: clampInt(input.ip, 0, 1e5, 0),
     injuries: text(input.injuries, 2000),
     notes: text(input.notes, 10000),
+    // Portrait : petite image JPEG en data URL (redimensionnée à l'envoi).
+    portrait: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(input.portrait || '') && input.portrait.length < 200000 ? input.portrait : '',
+    lifepath: {
+      language: text(input.lifepath?.language, 40),
+      entries: (Array.isArray(input.lifepath?.entries) ? input.lifepath.entries : [])
+        .slice(0, 80)
+        .filter(e => Array.isArray(e))
+        .map(([label, value]) => [text(label, 80), text(value, 400)]),
+    },
   };
   const hp = maxHp(stats);
   sheet.hp = clampInt(input.hp, -50, hp, hp);
