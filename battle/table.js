@@ -4,7 +4,10 @@ import { loadSheet, sheetKey } from '../red-sheet.js';
 import { normalizeSheet } from '../red-rules.js';
 import { LOG_KEY, readLog } from '../roll-assistant.js';
 import { weaponKind } from '../roll-model.js';
-import { NPC_PRESETS, attackPreview, attackSummary, fromProfile, fromSheet, normalizeProfile, presetById, resolveAttack } from './combat.js';
+import {
+  NPC_PRESETS, attackPreview, attackSummary, dvColor, fromProfile, fromSheet, movePace, moveZones, nextTurn, normalizeInit, normalizeProfile,
+  presetById, rangeRings, resolveAttack, rollInitiative,
+} from './combat.js';
 import { loadNPCs } from '../npc-ui.js';
 import {
   MAP_KEY, PLAYERS, PLAYER_COLORS, TOKEN_COLORS, cellAt, cellCenter, cellSize, distance, distanceLabel, freeCellNear, grid,
@@ -21,10 +24,13 @@ const read = key => {
 };
 const loadMap = () => normalizeMap(read(MAP_KEY));
 const saveMap = map => localStorage.setItem(MAP_KEY, JSON.stringify(map));
+const INIT_KEY = 'fia-table-init-v1';
+const loadInit = () => normalizeInit(read(INIT_KEY));
+const saveInit = init => localStorage.setItem(INIT_KEY, JSON.stringify(normalizeInit(init)));
 const loadPositions = map => Object.fromEntries(PLAYERS.map(p => [p, normalizePos(read(posKey(p)), map)]));
 
 // État d'affichage propre à l'appareil (zoom, sélection, outil).
-const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null };
+const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null };
 
 function playerTokens(positions) {
   return PLAYERS.filter(p => positions[p]).map(p => {
@@ -41,7 +47,7 @@ function allTokens(map, positions, profile) {
 
 const canMove = (profile, token) => profile === 'mj' || token.player === profile;
 
-function tokenSvg(map, t, selected) {
+function tokenSvg(map, t, selected, turn) {
   const cell = cellSize(map);
   const { x, y } = cellCenter(map, t);
   const r = cell * 0.42;
@@ -54,6 +60,7 @@ function tokenSvg(map, t, selected) {
       ? `<rect x="${-r * 0.8}" y="${-r * 0.8}" width="${r * 1.6}" height="${r * 1.6}" rx="${r * 0.2}" transform="rotate(45)" fill="#0b0b0bd0" stroke="${t.color}" stroke-width="${r * 0.14}"/>`
       : `<circle r="${r}" fill="#0b0b0be0" stroke="${t.color}" stroke-width="${r * 0.16}"/>`;
   return `<g class="bt-token ${selected ? 'sel' : ''} ${t.hidden ? 'hid' : ''}" data-token="${esc(t.id)}" transform="translate(${x} ${y})" style="color:${t.color}">
+    ${turn ? `<circle class="bt-turn" r="${r * 1.38}" fill="none" stroke-width="${r * 0.12}"/>` : ''}
     ${selected ? `<circle r="${r * 1.22}" fill="none" stroke="#fff" stroke-width="${r * 0.08}" stroke-dasharray="${r * 0.3} ${r * 0.2}"/>` : ''}
     ${shape}${face}
     ${t.fighter ? hpBar(t.fighter, r) : ''}
@@ -84,15 +91,48 @@ function aimSvg(map, tokens) {
     .join('');
 }
 
-/** Zone de mouvement : MOVE cases autour du jeton (diagonales comprises). */
-function rangeSvg(map, token) {
-  if (!token?.move) return '';
+/** Anneau carré de cases entre min et max (distance RED : diagonale = 1 case). */
+function ringPath(map, token, min, max) {
   const g = grid(map);
-  const c0 = Math.max(0, token.col - token.move);
-  const r0 = Math.max(0, token.row - token.move);
-  const c1 = Math.min(g.cols - 1, token.col + token.move);
-  const r1 = Math.min(g.rows - 1, token.row + token.move);
-  return `<rect class="bt-range" x="${map.offX + c0 * g.cell}" y="${map.offY + r0 * g.cell}" width="${(c1 - c0 + 1) * g.cell}" height="${(r1 - r0 + 1) * g.cell}" style="stroke:${token.color};fill:${token.color}"/>`;
+  const sq = n => {
+    const x = map.offX + (token.col - n) * g.cell;
+    const y = map.offY + (token.row - n) * g.cell;
+    const w = (2 * n + 1) * g.cell;
+    return `M${x} ${y}h${w}v${w}h${-w}Z`;
+  };
+  return sq(max) + (min > 0 ? sq(min - 1) : '');
+}
+
+function ringLabel(map, token, ring, text, color) {
+  const g = grid(map);
+  const col = token.col + Math.round((ring.min + ring.max) / 2);
+  const inside = col < g.cols;
+  const c = cellCenter(map, { col: inside ? col : token.col, row: inside ? token.row : token.row - Math.round((ring.min + ring.max) / 2) });
+  if (c.y < map.offY) return '';
+  return `<text class="bt-zone-label" x="${c.x}" y="${c.y + g.cell * 0.14}" font-size="${g.cell * 0.36}" style="fill:${color}">${text}</text>`;
+}
+
+/**
+ * Zones du personnage sélectionné : marche (MOVE) / course (2 × MOVE),
+ * ou, arme en main, la portée en dégradé selon le DD de chaque tranche.
+ */
+function zonesSvg(map, token, attack) {
+  if (!token) return '';
+  const rings = [];
+  if (attack) {
+    const weapon = token.fighter?.weapons[attack.weapon];
+    if (!weapon) return '';
+    for (const r of rangeRings(weapon, attack.mode)) {
+      const color = r.melee ? '#ff9f3d' : dvColor(r.dv);
+      rings.push({ ...r, color, text: r.melee ? 'Mêlée' : `DD ${r.dv}` });
+    }
+  } else if (token.move) {
+    const z = moveZones(token.move);
+    rings.push({ min: 1, max: z.walk, color: '#3ddc84', text: 'Marche' }, { min: z.walk + 1, max: z.run, color: '#ffd23d', text: 'Course' });
+  }
+  if (!rings.length) return '';
+  return `<g class="bt-zones" clip-path="url(#bt-gridclip)">${rings.map(r => `<path d="${ringPath(map, token, r.min, r.max)}" fill-rule="evenodd" style="fill:${r.color};stroke:${r.color}"/>`).join('')}</g>
+    <g class="bt-zone-labels">${rings.map(r => ringLabel(map, token, r, r.text, r.color)).join('')}</g>`;
 }
 
 function rulerSvg(map, from, to) {
@@ -104,19 +144,19 @@ function rulerSvg(map, from, to) {
     <text x="${b.x}" y="${b.y - cell * 0.6}" font-size="${cell * 0.42}">${distanceLabel(from, to)}</text></g>`;
 }
 
-function boardSvg(map, tokens, selectedId) {
+function boardSvg(map, tokens, selectedId, turnId) {
   const g = grid(map);
-  const selected = tokens.find(t => t.id === selectedId);
+  const selected = tokens.find(t => t.id === (ui.attack?.from || selectedId));
   return `<svg class="bt-svg" data-bt-svg>
     <defs><pattern id="bt-grid" x="${map.offX}" y="${map.offY}" width="${g.cell}" height="${g.cell}" patternUnits="userSpaceOnUse">
       <path d="M ${g.cell} 0 L 0 0 0 ${g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.32" stroke-width="${Math.max(1, g.cell * 0.025)}"/>
-    </pattern></defs>
+    </pattern><clipPath id="bt-gridclip"><rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}"/></clipPath></defs>
     <g data-bt-world>
       ${map.image ? `<image href="${map.image}" width="${map.w}" height="${map.h}"/>` : `<rect width="${map.w}" height="${map.h}" fill="#141a1c"/>`}
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="url(#bt-grid)" pointer-events="none"/>
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="${Math.max(1, g.cell * 0.03)}" pointer-events="none"/>
-      <g data-bt-under>${selected ? rangeSvg(map, selected) : ''}</g>
-      <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId)).join('')}</g>
+      <g data-bt-under>${zonesSvg(map, selected, ui.attack)}</g>
+      <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId)).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
       <g data-bt-over></g>
     </g>
@@ -190,7 +230,7 @@ function fighterCard(profile, t) {
     : `<div class="bt-stats">
         <span class="hp ${f.wound.level}"><small>PV</small>${f.hp}/${f.maxHp}<i><em style="width:${pct}%"></em></i></span>
         <span><small>PA tête / corps</small>${f.spHead} / ${f.spBody}</span>
-        <span><small>MOVE</small>${f.move} · ${f.move * 2} m</span>
+        <span><small>Marche / course</small>${f.move * 2} / ${f.move * 4} m</span>
         <span><small>Esquive</small>${f.evasion}</span>
       </div>`;
   const hpCtl = profile === 'mj' && !f.player
@@ -224,13 +264,47 @@ function npcEditor(t) {
   </div>`;
 }
 
-function panel(profile, map, tokens) {
-  if (ui.attack && tokens.some(t => t.id === ui.attack.from)) return `<div class="bt-panel">${attackCard(tokens)}</div>`;
-  ui.attack = null;
-  const t = tokens.find(x => x.id === ui.selected);
-  if (!t) return '';
-  const card = t.fighter ? fighterCard(profile, t) : `<div class="bt-card"><strong style="color:${t.color}">${esc(t.label || 'Repère')}</strong></div>`;
-  return `<div class="bt-panel">${card}${profile === 'mj' && !t.player ? npcEditor(t) : ''}</div>`;
+function bubble(profile, map, tokens) {
+  let body = '';
+  let title = '';
+  if (ui.attack && tokens.some(t => t.id === ui.attack.from)) {
+    body = attackCard(tokens);
+    title = 'Attaque';
+  } else {
+    ui.attack = null;
+    const t = tokens.find(x => x.id === ui.selected);
+    if (!t) return '';
+    title = t.fighter ? 'Personnage' : 'Repère';
+    body = (t.fighter ? fighterCard(profile, t) : `<div class="bt-card"><strong style="color:${t.color}">${esc(t.label || 'Repère')}</strong></div>`) + (profile === 'mj' && !t.player ? npcEditor(t) : '');
+  }
+  const pos = ui.bubble || { x: 10, y: 10 };
+  return `<div class="bt-bubble" data-bt-bubble style="left:${pos.x}px;top:${pos.y}px">
+    <div class="bt-grip" data-bt-grip><span>⠿ ${title}</span><button type="button" data-bt-close aria-label="Fermer">×</button></div>
+    <div class="bt-bubble-body">${body}</div>
+  </div>`;
+}
+
+/** Ordre du tour : initiative REF + 1d10, personnage actif en surbrillance. */
+function timeline(profile, init, tokens) {
+  const byId = Object.fromEntries(tokens.map(t => [t.id, t]));
+  const currentId = init.order[init.current]?.id;
+  const entries = init.order.filter(e => byId[e.id]);
+  const mj = profile === 'mj';
+  if (!entries.length && !mj) return '';
+  const chips = entries
+    .map(e => {
+      const t = byId[e.id];
+      const face = t.portrait ? `<img src="${t.portrait}" alt="">` : esc(initials(t.label));
+      return `<button type="button" class="bt-tl-chip ${e.id === currentId ? 'on' : ''} ${t.fighter?.wound.level === 'mortal' ? 'down' : ''}" data-bt-turn="${esc(e.id)}" style="--c:${t.color}" title="${esc(t.label)}"><i>${face}</i><b>${e.init}</b></button>`;
+    })
+    .join('');
+  const mine = !mj && currentId === profile;
+  const tools = mj
+    ? `<button type="button" class="bt-tl-btn" data-bt-init title="Lancer l'initiative (REF + 1d10)">⚡${entries.length ? '' : ' Initiative'}</button>${entries.length ? '<button type="button" class="bt-tl-btn go" data-bt-next>▶ Suivant</button><button type="button" class="bt-tl-btn" data-bt-init-clear aria-label="Vider l\'ordre du tour">✕</button>' : ''}`
+    : mine
+      ? '<button type="button" class="bt-tl-btn go" data-bt-next>Fin de mon tour</button>'
+      : '';
+  return `<div class="bt-tl" data-bt-tl><div class="bt-tl-list">${entries.length ? `<span class="bt-tl-round">R${init.round}</span>` : ''}${chips}</div>${tools ? `<div class="bt-tl-tools">${tools}</div>` : ''}</div>`;
 }
 
 function hint(profile, map, positions) {
@@ -248,13 +322,16 @@ function tableHtml(profile) {
   const tokens = allTokens(map, positions, profile);
   if (ui.selected && !tokens.some(t => t.id === ui.selected)) ui.selected = '';
   const h = hint(profile, map, positions);
+  const init = loadInit();
+  const turnId = init.order[init.current]?.id;
   return `${toolbar(profile, map, positions)}
   <div class="bt-stage" data-bt-stage>
-    ${boardSvg(map, tokens, ui.selected)}
+    ${boardSvg(map, tokens, ui.selected, turnId)}
+    ${timeline(profile, init, tokens)}
     <div class="bt-zoom"><button type="button" data-bt-zoom="1.25" aria-label="Zoomer">+</button><button type="button" data-bt-zoom="0.8" aria-label="Dézoomer">−</button><button type="button" data-bt-fit aria-label="Toute la carte">⤢</button></div>
     <div class="bt-info" data-bt-info ${h ? '' : 'hidden'}>${esc(h)}</div>
-  </div>
-  ${panel(profile, map, tokens)}`;
+    ${bubble(profile, map, tokens)}
+  </div>`;
 }
 
 export function battleView(profile) {
@@ -292,11 +369,45 @@ export function bindBattle(scope = document) {
     ui.view = { s, tx: (r.width - map.w * s) / 2, ty: (r.height - map.h * s) / 2, key: map.image.slice(-32) + map.w };
     applyView();
   };
+  // Tant que l'utilisateur n'a pas déplacé la bulle, elle se met dans le coin qui ne cache pas le personnage.
+  const placeBubble = () => {
+    const box = root.querySelector('[data-bt-bubble]');
+    if (!box || ui.bubble) return;
+    const id = ui.attack?.from || ui.selected;
+    const tok = id && root.querySelector(`[data-token="${CSS.escape(id)}"]`);
+    const stage = box.parentElement;
+    const s = stage.getBoundingClientRect();
+    const tl = root.querySelector('[data-bt-tl]');
+    const top = tl ? tl.offsetTop + tl.offsetHeight + 8 : 10;
+    const corners = [
+      { x: 10, y: top },
+      { x: s.width - box.offsetWidth - 10, y: top },
+      { x: 10, y: s.height - box.offsetHeight - 10 },
+      { x: s.width - box.offsetWidth - 10, y: s.height - box.offsetHeight - 10 },
+    ].map(c => ({ x: Math.max(0, c.x), y: Math.max(top, c.y) }));
+    let best = corners[0];
+    if (tok) {
+      const r = tok.getBoundingClientRect();
+      const cx = r.left + r.width / 2 - s.left;
+      const cy = r.top + r.height / 2 - s.top;
+      const covers = c => cx > c.x - r.width && cx < c.x + box.offsetWidth + r.width && cy > c.y - r.height && cy < c.y + box.offsetHeight + r.height;
+      best = corners.find(c => !covers(c));
+      if (!best) {
+        // Petit écran : bulle en bas, et la carte glisse pour garder le personnage visible au-dessus.
+        best = corners[2];
+        ui.view = { ...ui.view, ty: ui.view.ty + (top + (best.y - top) / 2 - cy) };
+        applyView();
+      }
+    }
+    box.style.left = `${best.x}px`;
+    box.style.top = `${best.y}px`;
+  };
   const render = () => {
     root.innerHTML = tableHtml(profile);
     const map = loadMap();
     if (!ui.view || ui.view.key !== map.image.slice(-32) + map.w) fit();
     else applyView();
+    placeBubble();
   };
   const setInfo = text => {
     const { info } = els();
@@ -379,6 +490,32 @@ export function bindBattle(scope = document) {
     render();
   };
 
+  // Bulle d'info : déplaçable par sa poignée, gardée dans le plateau.
+  let bubbleDrag = null;
+  root.addEventListener('pointerdown', event => {
+    const grip = event.target.closest('[data-bt-grip]');
+    if (!grip || event.target.closest('button')) return;
+    const box = grip.parentElement;
+    event.preventDefault();
+    grip.setPointerCapture(event.pointerId);
+    bubbleDrag = { id: event.pointerId, box, sx: event.clientX, sy: event.clientY, x0: box.offsetLeft, y0: box.offsetTop };
+  });
+  root.addEventListener('pointermove', event => {
+    if (!bubbleDrag || event.pointerId !== bubbleDrag.id) return;
+    const { box } = bubbleDrag;
+    const stage = box.parentElement;
+    const x = Math.max(0, Math.min(stage.clientWidth - box.offsetWidth, bubbleDrag.x0 + event.clientX - bubbleDrag.sx));
+    const y = Math.max(0, Math.min(stage.clientHeight - 40, bubbleDrag.y0 + event.clientY - bubbleDrag.sy));
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    ui.bubble = { x, y };
+  });
+  const endBubble = event => {
+    if (bubbleDrag && event.pointerId === bubbleDrag.id) bubbleDrag = null;
+  };
+  root.addEventListener('pointerup', endBubble);
+  root.addEventListener('pointercancel', endBubble);
+
   root.addEventListener('pointerdown', event => {
     const { svg } = els();
     if (!svg || !svg.contains(event.target)) return;
@@ -432,10 +569,10 @@ export function bindBattle(scope = document) {
       gesture.to = cell;
       const c = cellCenter(map, cell);
       root.querySelector(`[data-token="${CSS.escape(gesture.token.id)}"]`)?.setAttribute('transform', `translate(${c.x} ${c.y})`);
-      under.innerHTML = rangeSvg(map, { ...gesture.token, ...gesture.from });
+      under.innerHTML = zonesSvg(map, { ...gesture.token, ...gesture.from }, null);
       over.innerHTML = rulerSvg(map, gesture.from, cell);
       const d = distance(gesture.from, cell);
-      setInfo(`${distanceLabel(gesture.from, cell)}${gesture.token.move ? (d.cells > gesture.token.move ? ' · au-delà de MOVE' : '') : ''}`);
+      setInfo(`${distanceLabel(gesture.from, cell)}${gesture.token.move ? ` · ${movePace(d.cells, gesture.token.move)}` : ''}`);
       return;
     }
     if (gesture.type === 'pan') {
@@ -514,6 +651,37 @@ export function bindBattle(scope = document) {
       return zoomAt(Number(ds.btZoom), r.left + r.width / 2, r.top + r.height / 2);
     }
     if ('btFit' in ds) return fit();
+    if ('btClose' in ds) {
+      ui.selected = '';
+      ui.attack = null;
+      return render();
+    }
+    if (ds.btTurn) {
+      if (ui.attack) return;
+      ui.selected = ds.btTurn;
+      return render();
+    }
+    if ('btInit' in ds) {
+      const map = loadMap();
+      const fighters = allTokens(map, loadPositions(map), profile).filter(t => t.fighter).map(t => ({ id: t.id, ref: t.fighter.ref }));
+      saveInit({ round: 1, current: 0, order: rollInitiative(fighters) });
+      return render();
+    }
+    if ('btNext' in ds) {
+      const init = loadInit();
+      if (profile !== 'mj' && init.order[init.current]?.id !== profile) return;
+      const map = loadMap();
+      const alive = new Set(allTokens(map, loadPositions(map), 'mj').map(t => t.id));
+      let next = nextTurn(init);
+      for (let i = 0; i < next.order.length && !alive.has(next.order[next.current].id); i++) next = nextTurn(next);
+      saveInit(next);
+      ui.attack = null;
+      return render();
+    }
+    if ('btInitClear' in ds) {
+      localStorage.removeItem(INIT_KEY);
+      return render();
+    }
     if (ds.btTool) {
       ui.tool = ui.tool === ds.btTool ? '' : ds.btTool;
       ui.placing = false;
@@ -633,7 +801,7 @@ export function bindBattle(scope = document) {
   const onStorage = event => {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
     if (gesture) return;
-    if (event.key === MAP_KEY || event.key?.startsWith('fia-table-pos-') || event.key?.startsWith('fia-red-sheet-')) render();
+    if (event.key === MAP_KEY || event.key === INIT_KEY || event.key?.startsWith('fia-table-pos-') || event.key?.startsWith('fia-red-sheet-')) render();
   };
   window.addEventListener('storage', onStorage);
   requestAnimationFrame(() => (ui.view = null, render()));

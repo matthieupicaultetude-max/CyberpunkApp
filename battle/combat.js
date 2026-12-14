@@ -152,3 +152,61 @@ export function attackSummary(preview, res) {
   const dmg = `${preview.mode === 'autofire' ? `2d6 × ${res.multiplier}` : preview.weapon.damage} = ${res.damage} − PA ${res.sp} = ${res.through}${res.critical ? ' + 5 (blessure critique)' : ''}`;
   return { outcome: 'réussite', text: `${roll} · Touché : ${dmg}` };
 }
+
+/* ---------- Zones à l'écran et ordre du tour ---------- */
+
+/** Dernière case de chaque tranche de portée (0–6 m = 3 cases, 7–12 m = 6 cases…). */
+export const BAND_CELLS = rangeBands.map(b => Math.floor(Number(b.split('–')[1]) / METERS_PER_CELL));
+
+/** Anneaux de portée d'une arme : [{ min, max, dv }] en cases ; la mêlée n'a qu'un anneau au contact. */
+export function rangeRings(weapon, mode = 'single') {
+  const kind = weaponKind(weapon?.kind);
+  if (!kind?.ranged) return [{ min: 1, max: 1, dv: null, melee: true }];
+  const autofire = mode === 'autofire' && kind.autofire && weapon.autofire !== undefined;
+  return BAND_CELLS.map((max, i) => ({ min: i === 0 ? 1 : BAND_CELLS[i - 1] + 1, max, dv: rangeDv(kind, i, autofire ? 'autofire' : 'single') })).filter(r => r.dv !== null);
+}
+
+/** Couleur d'un DD : vert (facile) → rouge (très difficile). */
+export function dvColor(dv) {
+  if (dv === null || dv === undefined) return '#9a9a94';
+  if (dv <= 13) return '#3ddc84';
+  if (dv <= 15) return '#c8ff3d';
+  if (dv <= 17) return '#ffd23d';
+  if (dv <= 20) return '#ff9f3d';
+  if (dv <= 25) return '#ff6b3d';
+  return '#ff3d5a';
+}
+
+/** Déplacement : marche = MOVE cases (action de mouvement), course = 2 × MOVE (mouvement + action Courir). */
+export const moveZones = move => ({ walk: move, run: move * 2 });
+
+export function movePace(cells, move) {
+  if (cells <= move) return 'marche';
+  if (cells <= move * 2) return 'course';
+  return 'trop loin';
+}
+
+/** Initiative RED : REF + 1d10 (critiques compris) ; égalité départagée par REF. */
+export function rollInitiative(fighters, random = Math.random) {
+  return fighters
+    .map(f => {
+      const roll = d10(random);
+      return { id: f.id, init: f.ref + roll.total, ref: f.ref };
+    })
+    .sort((a, b) => b.init - a.init || b.ref - a.ref);
+}
+
+export function normalizeInit(input) {
+  const order = (Array.isArray(input?.order) ? input.order : [])
+    .filter(e => e && typeof e.id === 'string')
+    .slice(0, 40)
+    .map(e => ({ id: e.id.slice(0, 20), init: int(e.init, -20, 60, 0), ref: int(e.ref, 0, 20, 0) }));
+  return { round: int(input?.round, 1, 999, 1), current: order.length ? int(input?.current, 0, order.length - 1, 0) : 0, order };
+}
+
+/** Passe au personnage suivant (nouveau round après le dernier). */
+export function nextTurn(init) {
+  if (!init.order.length) return init;
+  const current = init.current + 1;
+  return current >= init.order.length ? { ...init, current: 0, round: init.round + 1 } : { ...init, current };
+}

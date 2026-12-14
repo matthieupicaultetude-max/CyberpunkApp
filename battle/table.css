@@ -14,13 +14,16 @@
 .bt-danger { padding: 7px 12px; border: 1px solid #5a2a32; border-radius: 999px; background: none; color: #ff8090; font-size: 12px; }
 .bt-danger.warn { background: #ff4d6d; color: #fff; }
 
-.bt-stage { position: relative; height: calc(100vh - var(--sh-top, 52px) - 170px); min-height: 340px; border: 1px solid #262626; border-radius: 12px; overflow: hidden; background: #08090a; touch-action: none; }
+.bt-stage { position: relative; height: calc(100vh - var(--sh-top, 52px) - 130px); min-height: 340px; border: 1px solid #262626; border-radius: 12px; overflow: hidden; background: #08090a; touch-action: none; }
 .bt-svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .bt-token { cursor: grab; }
 .bt-token text { fill: currentColor; font-family: ui-monospace, monospace; font-weight: 800; text-anchor: middle; pointer-events: none; }
 .bt-token .bt-name { fill: #fff; font-family: system-ui, sans-serif; font-weight: 600; paint-order: stroke; stroke: #000; stroke-width: 0.25em; stroke-linejoin: round; }
 .bt-token.hid { opacity: 0.45; }
-.bt-range { fill-opacity: 0.08; stroke-opacity: 0.7; stroke-dasharray: 8 6; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.bt-zones, .bt-zone-labels { pointer-events: none; }
+.bt-zones path { fill-opacity: 0.17; stroke-opacity: 0.75; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.bt-zone-label { font: 800 1em ui-monospace, monospace; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 0.28em; stroke-linejoin: round; }
+.bt-turn { stroke: var(--accent, #c8ff3d); filter: drop-shadow(0 0 4px var(--accent, #c8ff3d)); }
 .bt-ruler { pointer-events: none; }
 .bt-ruler line { stroke: #ffd23d; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; stroke-width: 3; }
 .bt-ruler circle { fill: #ffd23d; }
@@ -30,21 +33,15 @@
 .bt-info { position: absolute; left: 10px; right: 56px; bottom: 10px; padding: 8px 12px; border-radius: 10px; background: #0b0b0be6; border: 1px solid #333; font: 13px system-ui, sans-serif; color: #e4e4de; pointer-events: none; }
 .bt-info[hidden] { display: none; }
 
-.bt-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #262626; border-radius: 12px; background: #0e0e0e; font-size: 13px; }
-.bt-panel span, .bt-panel small { color: #9a9a94; }
-.bt-panel small { display: inline; }
-.bt-panel input { width: 160px; margin: 0; padding: 7px 9px; border: 1px solid #333; border-radius: 8px; background: #0b0b0b; color: #eee; font: 13px system-ui, sans-serif; }
 .bt-colors { display: flex; gap: 6px; }
 .bt-colors button { width: 24px; height: 24px; border: 2px solid transparent; border-radius: 50%; }
 .bt-colors .is-on { border-color: #fff; }
-.bt-panel > button:not(.bt-danger) { padding: 7px 12px; border: 1px solid #333; border-radius: 999px; background: #151515; color: #ddd; font-size: 12px; }
 @media (max-width: 760px) {
-  .bt-stage { height: calc(100vh - var(--sh-top, 52px) - 64px - 190px); border-radius: 0; margin: 0 -2px; }
+  .bt-stage { height: calc(100vh - var(--sh-top, 52px) - 64px - 120px); border-radius: 0; margin: 0 -2px; }
   .bt-bar button, .bt-file { padding: 7px 10px; font-size: 12px; }
 }
 
 /* Fiche rapide et attaque */
-.bt-panel { display: grid; gap: 10px; }
 .bt-card { display: grid; gap: 10px; width: 100%; }
 .bt-card-head { display: flex; align-items: center; gap: 10px; }
 .bt-card-head strong { display: block; font-size: 16px; color: #fff; }
@@ -89,4 +86,31 @@
 .bt-aim.on text { fill: var(--accent, #c8ff3d); }
 .bt-aim.no text { fill: #ff8090; }
 @media (max-width: 760px) { .bt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .bt:has(.bt-panel) .bt-stage { height: 46vh; min-height: 260px; } }
+
+/* Bulle d'info flottante */
+.bt-bubble { position: absolute; z-index: 3; width: min(340px, calc(100% - 20px)); max-height: calc(100% - 70px); display: flex; flex-direction: column; border: 1px solid #333; border-radius: 12px; background: #0d0d0df2; box-shadow: 0 10px 30px #000a; font-size: 13px; backdrop-filter: blur(4px); }
+.bt-grip { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 12px; border-bottom: 1px solid #222; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.bt-grip:active { cursor: grabbing; }
+.bt-grip span { font: 600 11px ui-monospace, monospace; color: #77776f; text-transform: uppercase; letter-spacing: 0.06em; }
+.bt-grip button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #aaa; font-size: 20px; line-height: 1; }
+.bt-bubble-body { display: grid; gap: 10px; padding: 10px 12px 12px; overflow: auto; touch-action: pan-y; }
+.bt-bubble span, .bt-bubble small { color: #9a9a94; }
+.bt-bubble small { display: inline; }
+.bt-bubble input { width: 160px; margin: 0; padding: 7px 9px; border: 1px solid #333; border-radius: 8px; background: #0b0b0b; color: #eee; font: 13px system-ui, sans-serif; }
+.bt-bubble .bt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Timeline : ordre du tour */
+.bt-tl { position: absolute; z-index: 2; left: 10px; right: 56px; top: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.bt-tl-list { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; pointer-events: auto; }
+.bt-tl-list::-webkit-scrollbar { display: none; }
+.bt-tl-tools { flex: none; display: flex; gap: 6px; pointer-events: auto; }
+@media (max-width: 760px) { .bt-bubble { max-height: 52%; } .bt-tl-chip { padding-right: 7px; } }
+.bt-tl-round { flex: none; padding: 4px 8px; border-radius: 8px; background: #0b0b0be6; border: 1px solid #333; font: 800 12px ui-monospace, monospace; color: var(--accent, #c8ff3d); }
+.bt-tl-chip { flex: none; display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 3px; border: 1px solid #333; border-radius: 999px; background: #0b0b0be6; color: #ddd; opacity: 0.75; }
+.bt-tl-chip i { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid var(--c); border-radius: 50%; overflow: hidden; font: 800 10px ui-monospace, monospace; font-style: normal; color: var(--c); }
+.bt-tl-chip img { width: 100%; height: 100%; object-fit: cover; }
+.bt-tl-chip b { font: 800 13px ui-monospace, monospace; }
+.bt-tl-chip.on { opacity: 1; border-color: var(--accent, #c8ff3d); box-shadow: 0 0 10px #c8ff3d55; color: #fff; }
+.bt-tl-chip.down { text-decoration: line-through; opacity: 0.4; }
+.bt-tl-btn { flex: none; padding: 7px 10px; border: 1px solid #333; border-radius: 999px; background: #0b0b0be6; color: #ddd; font-size: 12px; }
+.bt-tl-btn.go { border-color: var(--accent, #c8ff3d); color: var(--accent, #c8ff3d); font-weight: 700; }
