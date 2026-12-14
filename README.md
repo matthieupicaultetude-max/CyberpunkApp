@@ -235,6 +235,14 @@ Les changements s’enregistrent à chaque modification de champ. Une mise à jo
 
 Vérification : `npm test` (formules de PV, dérivés, compétences, normalisation, blessures, jets). Parcours Chromium : saisie et recalcul, état gravement blessé, base et jet de compétence, armes et cyberware, fiche J1 visible par le MJ, dégâts du MJ reçus en direct par J1, persistance après rechargement, mobile 390 px, aucune erreur JavaScript.
 
+## Règles condensées
+
+Onglet **Règles** pour les joueurs et **RÈGLES** pour le MJ : un aide-mémoire très court des règles de base de Cyberpunk RED, rédigé en français à partir du livre de base fourni par le MJ. Le PDF n’est pas versionné dans le dépôt.
+
+Dix sections dépliables : tests de compétence (DD, critiques, modificateurs, Chance), tour de combat, combat à distance (tir visé, automatique, suppression, fusil à pompe, explosifs, avec les tableaux de DD par portée), mêlée et bagarre, dégâts et armure, blessures et mort, soins, netrunning, Humanité et cyberware, réputation et progression. La recherche ignore les accents et combine les mots (par exemple « sauvegarde mort »). Les données sont dans `rules-data.js`.
+
+Vérification : `npm test` (structure des sections, tableaux de portée complets). Parcours Chromium : 10 sections, recherche avec et sans accents, message « aucun résultat », tableau défilant sans débordement à 390 px, onglet MJ, aucune erreur JavaScript.
+
 ## Interface joueur — trois onglets
 
 La navigation principale propose désormais Personnage (accueil), Relations et Carte. L’accueil affiche un cadre de personnage avec portrait, prénom, nom, surnom, classe, indicateurs PV/fonds et aperçu des trois premières relations. Le bouton « Modifier le dossier » ouvre l’édition de l’identité et l’import d’un portrait PNG/JPG/WebP de 1 Mo maximum ; le portrait reste sur le navigateur et peut être retiré.
