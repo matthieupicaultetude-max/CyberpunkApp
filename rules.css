@@ -1,0 +1,21 @@
+.rules { display: grid; gap: 10px; padding: 22px; color: #e2e2dc; min-width: 0; max-width: 100%; }
+.rules > *, .rules-section { min-width: 0; }
+.rules-section { overflow: hidden; }
+.rules-head { display: grid; gap: 6px; }
+.rules-search { display: grid; gap: 6px; font: 10px/1.5 monospace; color: #a8a8a2; text-transform: uppercase; letter-spacing: 0.08em; }
+.rules-search input { padding: 10px 12px; border: 1px solid #3a3a3a; background: #0d0d0d; color: #eee; font: 15px system-ui, sans-serif; }
+.rules-section { border: 1px solid #2e2e2e; background: #0b0b0b; }
+.rules-section summary { padding: 12px 14px; cursor: pointer; font: 600 12px/1.4 monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+.rules-section[open] summary { color: #c8ff3d; border-bottom: 1px solid #2e2e2e; }
+.rules-entry { padding: 10px 14px; border-bottom: 1px solid #1d1d1d; }
+.rules-entry h4 { margin: 0 0 4px; font: 600 13px/1.4 system-ui, sans-serif; color: #fff; }
+.rules-entry p, .rules-entry li { margin: 4px 0; line-height: 1.55; color: #cfcfca; font-size: 14px; }
+.rules-entry ul { margin: 4px 0; padding-left: 18px; }
+.rules-table-wrap { overflow-x: auto; padding: 10px 14px; }
+.rules-table { border-collapse: collapse; min-width: 560px; font: 12px ui-monospace, monospace; }
+.rules-table caption { text-align: left; padding-bottom: 6px; font-weight: 700; color: #fff; }
+.rules-table caption small { color: #8f8f8a; font-weight: 400; }
+.rules-table th, .rules-table td { padding: 5px 8px; border: 1px solid #2a2a2a; text-align: center; }
+.rules-table tbody th { text-align: left; font-weight: 400; color: #cfcfca; white-space: nowrap; }
+.rules-table thead th { color: #8f8f8a; font-weight: 400; }
+@media (max-width: 560px) { .rules { padding: 14px; } }
