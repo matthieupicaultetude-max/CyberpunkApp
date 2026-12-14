@@ -9,6 +9,7 @@ import {
   presetById, rangeRings, resolveAttack, rollInitiative,
 } from './combat.js';
 import { loadNPCs } from '../npc-ui.js';
+import { COVER_TYPES, blockingCover, coverAt, coverType, damageCover, intact } from './cover.js';
 import {
   MAP_KEY, PLAYERS, PLAYER_COLORS, TOKEN_COLORS, cellAt, cellCenter, cellSize, distance, distanceLabel, freeCellNear, grid,
   initials, normalizeMap, normalizePos, occupied, posKey, visibleTokens,
@@ -30,7 +31,7 @@ const saveInit = init => localStorage.setItem(INIT_KEY, JSON.stringify(normalize
 const loadPositions = map => Object.fromEntries(PLAYERS.map(p => [p, normalizePos(read(posKey(p)), map)]));
 
 // État d'affichage propre à l'appareil (zoom, sélection, outil).
-const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null };
+const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '' };
 
 function playerTokens(positions) {
   return PLAYERS.filter(p => positions[p]).map(p => {
@@ -85,7 +86,8 @@ function aimSvg(map, tokens) {
     .map(t => {
       const p = attackPreview(from.fighter, a.weapon, t.fighter, distance(from, t).cells, a.mode);
       const { x, y } = cellCenter(map, t);
-      const text = !p.ok ? '✕' : p.opposed ? `esq. ${p.defense}` : `DD ${p.dv}`;
+      const shield = p.ok && !p.opposed && blockingCover(map.cover, from, t) ? '🛡 ' : '';
+      const text = !p.ok ? '✕' : p.opposed ? `esq. ${p.defense}` : `${shield}DD ${p.dv}`;
       return `<g class="bt-aim ${p.ok ? '' : 'no'} ${a.target === t.id ? 'on' : ''}" transform="translate(${x} ${y - cell * 0.78})"><text font-size="${cell * 0.36}">${text}</text></g>`;
     })
     .join('');
@@ -135,6 +137,25 @@ function zonesSvg(map, token, attack) {
     <g class="bt-zone-labels">${rings.map(r => ringLabel(map, token, r, r.text, r.color)).join('')}</g>`;
 }
 
+/** Décors : un bloc par case, couleur du matériau ; trait plein = épais, pointillé = fin. */
+function coverSvg(map) {
+  const cell = cellSize(map);
+  return (map.cover || [])
+    .map(c => {
+      const type = coverType(c.type);
+      const x = map.offX + c.col * cell;
+      const y = map.offY + c.row * cell;
+      const pct = c.hp / type.hp;
+      const pad = cell * 0.06;
+      return `<g class="bt-cover ${c.hp > 0 ? '' : 'down'} ${type.thick ? 'thick' : 'thin'} ${ui.cover === c.id ? 'sel' : ''}" data-cover="${esc(c.id)}" transform="translate(${x} ${y})" style="color:${type.color}">
+        <rect x="${pad}" y="${pad}" width="${cell - pad * 2}" height="${cell - pad * 2}" rx="${cell * 0.08}" stroke-width="${cell * (type.thick ? 0.07 : 0.045)}"/>
+        ${c.hp > 0 ? `<rect class="bt-cover-hp" x="${cell * 0.14}" y="${cell * 0.76}" width="${cell * 0.72 * pct}" height="${cell * 0.08}"/>` : ''}
+        <text x="${cell / 2}" y="${cell * 0.58}" font-size="${cell * 0.34}">${c.hp > 0 ? c.hp : '✕'}</text>
+      </g>`;
+    })
+    .join('');
+}
+
 function rulerSvg(map, from, to) {
   const a = cellCenter(map, from);
   const b = cellCenter(map, to);
@@ -155,6 +176,7 @@ function boardSvg(map, tokens, selectedId, turnId) {
       ${map.image ? `<image href="${map.image}" width="${map.w}" height="${map.h}"/>` : `<rect width="${map.w}" height="${map.h}" fill="#141a1c"/>`}
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="url(#bt-grid)" pointer-events="none"/>
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="${Math.max(1, g.cell * 0.03)}" pointer-events="none"/>
+      <g data-bt-cover>${coverSvg(map)}</g>
       <g data-bt-under>${zonesSvg(map, selected, ui.attack)}</g>
       <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId)).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
@@ -176,6 +198,7 @@ function toolbar(profile, map, positions) {
     <label class="bt-file">🗺 Carte<input type="file" accept="image/*" data-bt-upload hidden></label>
     <button type="button" data-bt-add="npc">+ PNJ</button>
     <button type="button" data-bt-add="marker">+ Repère</button>
+    <button type="button" class="${ui.decor ? 'is-on' : ''}" data-bt-decor>🧱 Décors</button>
     ${measure}
     <button type="button" class="${ui.settings ? 'is-on' : ''}" data-bt-settings>▦ Grille</button>
   </div>
@@ -188,7 +211,13 @@ function toolbar(profile, map, positions) {
       <button type="button" class="bt-danger" data-bt-clear>Retirer la carte et les jetons</button>
     </div>`
       : ''
-  }`;
+  }${ui.decor ? palette() : ''}`;
+}
+
+/** Palette des couvertures du livre : glisser sur la carte, ou toucher puis peindre. */
+function palette() {
+  const chip = t => `<button type="button" class="bt-chip ${ui.brush === t.id ? 'is-on' : ''}" data-bt-brush="${t.id}" style="--c:${t.color}" title="${esc(t.examples)}"><i class="${t.thick ? 'thick' : 'thin'}"></i><b>${esc(t.name)}</b><small>${t.hp} PV</small></button>`;
+  return `<div class="bt-palette">${COVER_TYPES.map(chip).join('')}<button type="button" class="bt-chip erase ${ui.brush === 'erase' ? 'is-on' : ''}" data-bt-brush="erase"><i></i><b>Gomme</b></button></div>`;
 }
 
 function attackCard(tokens) {
@@ -206,14 +235,20 @@ function attackCard(tokens) {
   const where = `${p.cells} case${p.cells > 1 ? 's' : ''} · ${p.meters} m${p.band ? ` (tranche ${p.band} m)` : ''}`;
   if (!p.ok) return `<div class="bt-attack">${head}<span>${esc(weapon.name)} · ${where}</span><p class="bt-warn">${esc(p.reason)}</p>${modes}<button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
   const target2 = p.opposed ? `esquive ${p.defense} + d10` : `DD ${p.dv}`;
+  const block = !p.opposed && blockingCover(loadMap().cover, from, target);
+  const btype = block && coverType(block.type);
+  const shield = block ? `<p class="bt-cover-note">🛡 ${esc(target.label)} est à couvert derrière <b>${esc(btype.name)}</b> (${block.hp}/${btype.hp} PV) : le tir touche le décor, l'excédent est perdu.</p>` : '';
   const r = a.result;
-  const res = r
-    ? `<div class="bt-result ${r.res.hit ? 'ok' : 'ko'}"><strong>${r.res.hit ? 'Touché' : 'Raté'}${r.res.hit ? ` · ${r.res.hpLoss} PV` : ''}</strong><span>${esc(r.sum.text)}</span>
-      ${r.res.hit && r.res.hpLoss && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer les dégâts</button>' : r.applied ? '<small>Dégâts appliqués.</small>' : ''}</div>`
-    : '';
+  const res = !r
+    ? ''
+    : r.cover
+      ? `<div class="bt-result ${r.res.hit ? 'ok' : 'ko'}"><strong>${r.res.hit ? (r.cover.immune ? 'Sans effet' : r.cover.destroyed ? 'Décor détruit' : `Décor · −${r.cover.damage} PV`) : 'Raté'}</strong><span>${esc(r.sum.text)}</span>
+        ${r.res.hit && !r.cover.immune && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer au décor</button>' : r.applied ? '<small>Dégâts appliqués au décor.</small>' : ''}</div>`
+      : `<div class="bt-result ${r.res.hit ? 'ok' : 'ko'}"><strong>${r.res.hit ? 'Touché' : 'Raté'}${r.res.hit ? ` · ${r.res.hpLoss} PV` : ''}</strong><span>${esc(r.sum.text)}</span>
+      ${r.res.hit && r.res.hpLoss && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer les dégâts</button>' : r.applied ? '<small>Dégâts appliqués.</small>' : ''}</div>`;
   return `<div class="bt-attack">${head}
     <span>${esc(weapon.name)} · ${esc(p.mode === 'autofire' ? '2d6 × marge' : weapon.damage)} · ${where}</span>${modes}
-    <div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
+    ${shield}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
     ${res}
     <div class="bt-actions"><button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Attaquer'}</button><button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
   </div>`;
@@ -264,6 +299,19 @@ function npcEditor(t) {
   </div>`;
 }
 
+function coverCard(profile, c) {
+  const type = coverType(c.type);
+  const pct = Math.max(0, Math.min(100, (c.hp / type.hp) * 100));
+  const mj = profile === 'mj';
+  return `<div class="bt-card">
+    <div class="bt-card-head"><div class="bt-face bt-face-cover" style="border-color:${type.color};color:${type.color}">🧱</div>
+      <div><strong>${esc(type.name)}</strong><small>${c.hp > 0 ? 'Couverture' : 'Détruit : ne protège plus'}${type.examples ? ` · ${esc(type.examples)}` : ''}</small></div></div>
+    <div class="bt-stats"><span class="hp ${c.hp > 0 ? 'ok' : 'mortal'}"><small>PV</small>${c.hp}/${type.hp}<i><em style="width:${pct}%"></em></i></span><span><small>Case</small>2 × 2 m</span></div>
+    ${mj ? `<select data-bt-cover-type aria-label="Matériau">${COVER_TYPES.map(t => `<option value="${t.id}" ${t.id === c.type ? 'selected' : ''}>${esc(t.name)} (${t.hp} PV)</option>`).join('')}</select>
+    <div class="bt-hpctl"><button type="button" data-bt-cover-hp="-5">−5</button><button type="button" data-bt-cover-hp="-1">−1</button><button type="button" data-bt-cover-hp="1">+1</button><button type="button" data-bt-cover-hp="reset">Réparer</button><button type="button" class="bt-danger" data-bt-cover-delete>Supprimer</button></div>` : ''}
+  </div>`;
+}
+
 function bubble(profile, map, tokens) {
   let body = '';
   let title = '';
@@ -273,9 +321,15 @@ function bubble(profile, map, tokens) {
   } else {
     ui.attack = null;
     const t = tokens.find(x => x.id === ui.selected);
-    if (!t) return '';
+    const c = !t && ui.cover && (map.cover || []).find(x => x.id === ui.cover);
+    if (c) {
+      title = 'Décor';
+      body = coverCard(profile, c);
+    } else if (!t) return '';
+    else {
     title = t.fighter ? 'Personnage' : 'Repère';
     body = (t.fighter ? fighterCard(profile, t) : `<div class="bt-card"><strong style="color:${t.color}">${esc(t.label || 'Repère')}</strong></div>`) + (profile === 'mj' && !t.player ? npcEditor(t) : '');
+    }
   }
   const pos = ui.bubble || { x: 10, y: 10 };
   return `<div class="bt-bubble" data-bt-bubble style="left:${pos.x}px;top:${pos.y}px">
@@ -310,6 +364,7 @@ function timeline(profile, init, tokens) {
 function hint(profile, map, positions) {
   if (ui.placing) return 'Touchez une case pour y poser votre jeton.';
   if (ui.attack && !ui.attack.target) return 'Choisissez la cible de l’attaque.';
+  if (ui.decor) return ui.brush ? (ui.brush === 'erase' ? 'Gomme : touchez ou glissez sur les décors à retirer.' : `Peignez les cases avec « ${coverType(ui.brush).name} ». Glissez un décor pour le déplacer.`) : 'Glissez un matériau sur la carte, ou touchez-le pour peindre plusieurs cases.';
   if (ui.tool === 'measure') return 'Glissez sur la carte pour mesurer (1 case = 2 m, diagonale = 1 case).';
   if (!map.image && profile === 'mj') return 'Déposez une carte avec « 🗺 Carte », puis réglez la grille.';
   if (profile !== 'mj' && !positions[profile]) return 'Placez votre jeton pour rejoindre le plateau.';
@@ -463,15 +518,41 @@ export function bindBattle(scope = document) {
     if (!from || !target) return;
     const preview = attackPreview(from.fighter, ui.attack.weapon, target.fighter, distance(from, target).cells, ui.attack.mode);
     if (!preview.ok) return;
-    const res = resolveAttack(preview, target.fighter);
-    const sum = attackSummary(preview, res);
-    ui.attack = { ...ui.attack, result: { res, sum, applied: false } };
-    const log = [{ who: from.label, label: `${preview.weapon.name} → ${target.label}`, detail: sum.text, outcome: sum.outcome, at: Date.now() }, ...readLog()].slice(0, 40);
+    const block = !preview.opposed && blockingCover(map.cover, from, target);
+    let res;
+    let sum;
+    let cover = null;
+    if (block) {
+      // Le tir touche le décor : pas d'armure ni de blessure critique, l'excédent est perdu.
+      res = resolveAttack(preview, { ...target.fighter, spBody: 0 });
+      const type = coverType(block.type);
+      const roll = attackSummary(preview, res).text.split(' · ')[0];
+      if (res.hit) {
+        cover = { id: block.id, ...damageCover(block, res.damage, preview.kind?.id) };
+        sum = { outcome: 'réussite', text: `${roll} · ${type.name} : ${cover.immune ? 'insensible aux coups' : `${res.damage} dégâts, ${cover.before} → ${cover.after} PV${cover.destroyed ? ' (détruit)' : ''}`}` };
+      } else {
+        cover = { id: block.id, immune: false, damage: 0 };
+        sum = { outcome: 'échec', text: `${roll} · Raté` };
+      }
+    } else {
+      res = resolveAttack(preview, target.fighter);
+      sum = attackSummary(preview, res);
+    }
+    ui.attack = { ...ui.attack, result: { res, sum, applied: false, cover } };
+    const log = [{ who: from.label, label: `${preview.weapon.name} → ${target.label}${block ? ' (à couvert)' : ''}`, detail: sum.text, outcome: sum.outcome, at: Date.now() }, ...readLog()].slice(0, 40);
     localStorage.setItem(LOG_KEY, JSON.stringify(log));
     render();
   };
   const applyDamage = () => {
-    const { res } = ui.attack.result;
+    const { res, cover } = ui.attack.result;
+    if (cover) {
+      const map = loadMap();
+      const c = map.cover.find(x => x.id === cover.id);
+      if (c) c.hp = cover.after;
+      saveMap(map);
+      ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
+      return render();
+    }
     const id = ui.attack.target;
     if (PLAYERS.includes(id)) {
       const sheet = loadSheet(id);
@@ -489,6 +570,82 @@ export function bindBattle(scope = document) {
     ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
     render();
   };
+
+  /* ---------- Décors (MJ) ---------- */
+  const tokenCells = map => new Set(allTokens(map, loadPositions(map), 'mj').map(t => `${t.col},${t.row}`));
+  const inGrid = (map, c) => {
+    const g = grid(map);
+    return c.col >= 0 && c.row >= 0 && c.col < g.cols && c.row < g.rows;
+  };
+  const addCover = (map, type, cells) => {
+    const busy = tokenCells(map);
+    for (const c of cells) {
+      if (!inGrid(map, c) || busy.has(`${c.col},${c.row}`)) continue;
+      const old = coverAt(map.cover, c);
+      if (old) Object.assign(old, { type, hp: coverType(type).hp });
+      else map.cover.push({ id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, type, ...c, hp: coverType(type).hp });
+    }
+  };
+  const paintPreview = (map, cells, erase) => {
+    const cell = cellSize(map);
+    const color = erase ? '#ff4d6d' : coverType(ui.brush)?.color || '#fff';
+    return cells.map(c => `<rect class="bt-paint" x="${map.offX + c.col * cell}" y="${map.offY + c.row * cell}" width="${cell}" height="${cell}" style="fill:${color};stroke:${color}"/>`).join('');
+  };
+  const updateCover = change => {
+    const map = loadMap();
+    const c = map.cover.find(x => x.id === ui.cover);
+    if (!c) return;
+    change(c, map);
+    saveMap(map);
+    render();
+  };
+
+  // Glisser un matériau de la palette sur la carte (toucher sans glisser = choisir le pinceau).
+  let chipDrag = null;
+  root.addEventListener('pointerdown', event => {
+    const chip = event.target.closest('[data-bt-brush]');
+    if (!chip) return;
+    event.preventDefault();
+    chip.setPointerCapture(event.pointerId);
+    chipDrag = { id: event.pointerId, type: chip.dataset.btBrush, sx: event.clientX, sy: event.clientY, moved: false, ghost: null };
+  });
+  root.addEventListener('pointermove', event => {
+    if (!chipDrag || event.pointerId !== chipDrag.id) return;
+    if (!chipDrag.moved && Math.hypot(event.clientX - chipDrag.sx, event.clientY - chipDrag.sy) > 6 && chipDrag.type !== 'erase') {
+      chipDrag.moved = true;
+      chipDrag.ghost = document.createElement('div');
+      chipDrag.ghost.className = 'bt-ghost';
+      chipDrag.ghost.style.setProperty('--c', coverType(chipDrag.type).color);
+      document.body.append(chipDrag.ghost);
+    }
+    if (chipDrag.ghost) chipDrag.ghost.style.transform = `translate(${event.clientX - 22}px, ${event.clientY - 22}px)`;
+  });
+  const endChip = event => {
+    if (!chipDrag || event.pointerId !== chipDrag.id) return;
+    const d = chipDrag;
+    chipDrag = null;
+    d.ghost?.remove();
+    if (event.type === 'pointercancel') return;
+    if (!d.moved) {
+      ui.brush = ui.brush === d.type ? '' : d.type;
+      return render();
+    }
+    const r = els().svg.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) return;
+    const map = loadMap();
+    const p = toWorld(event.clientX, event.clientY);
+    const cell = cellAt(map, p.x, p.y);
+    addCover(map, d.type, [cell]);
+    saveMap(map);
+    const placed = coverAt(map.cover, cell);
+    if (placed) {
+      ui.cover = placed.id;
+      ui.selected = '';
+    }
+    render();
+  };
+  root.addEventListener('pointerup', endChip);
+  root.addEventListener('pointercancel', endChip);
 
   // Bulle d'info : déplaçable par sa poignée, gardée dans le plateau.
   let bubbleDrag = null;
@@ -533,6 +690,18 @@ export function bindBattle(scope = document) {
     const cell = cellAt(map, p.x, p.y);
     const tokenEl = event.target.closest('[data-token]');
     const token = tokenEl && tokenById(tokenEl.dataset.token);
+    const coverEl = event.target.closest('[data-cover]');
+    if (ui.decor && profile === 'mj') {
+      if (coverEl && ui.brush !== 'erase') {
+        gesture = { type: 'coverdrag', id: coverEl.dataset.cover, to: cell, moved: false, sx: event.clientX, sy: event.clientY };
+        return;
+      }
+      if (ui.brush) {
+        gesture = { type: 'paint', cells: [cell], keys: new Set([`${cell.col},${cell.row}`]) };
+        els().over.innerHTML = paintPreview(map, gesture.cells, ui.brush === 'erase');
+        return;
+      }
+    }
     if (ui.tool === 'measure') {
       gesture = { type: 'measure', from: cell };
       return;
@@ -541,7 +710,7 @@ export function bindBattle(scope = document) {
       gesture = { type: 'drag', token, from: { col: token.col, row: token.row }, to: cell, moved: false, sx: event.clientX, sy: event.clientY };
       return;
     }
-    gesture = { type: 'pan', sx: event.clientX, sy: event.clientY, tx: ui.view.tx, ty: ui.view.ty, moved: false, token: token?.id || '', cell };
+    gesture = { type: 'pan', sx: event.clientX, sy: event.clientY, tx: ui.view.tx, ty: ui.view.ty, moved: false, token: token?.id || '', cover: coverEl?.dataset.cover || '', cell };
   });
 
   root.addEventListener('pointermove', event => {
@@ -558,6 +727,23 @@ export function bindBattle(scope = document) {
     const p = toWorld(event.clientX, event.clientY);
     const cell = cellAt(map, p.x, p.y);
     const { over, under } = els();
+    if (gesture.type === 'paint') {
+      const key = `${cell.col},${cell.row}`;
+      if (!gesture.keys.has(key)) {
+        gesture.keys.add(key);
+        gesture.cells.push(cell);
+        over.innerHTML = paintPreview(map, gesture.cells, ui.brush === 'erase');
+      }
+      return;
+    }
+    if (gesture.type === 'coverdrag') {
+      if (Math.hypot(event.clientX - gesture.sx, event.clientY - gesture.sy) > 6) gesture.moved = true;
+      if (!gesture.moved) return;
+      gesture.to = cell;
+      const sz = cellSize(map);
+      root.querySelector(`[data-cover="${CSS.escape(gesture.id)}"]`)?.setAttribute('transform', `translate(${map.offX + cell.col * sz} ${map.offY + cell.row * sz})`);
+      return;
+    }
     if (gesture.type === 'measure') {
       over.innerHTML = rulerSvg(map, gesture.from, cell);
       setInfo(distanceLabel(gesture.from, cell));
@@ -592,11 +778,36 @@ export function bindBattle(scope = document) {
     gesture = null;
     if (!g || g.type === 'pinch') return;
     if (g.type === 'measure') return;
+    if (g.type === 'paint') {
+      const map = loadMap();
+      if (ui.brush === 'erase') {
+        map.cover = map.cover.filter(c => !g.keys.has(`${c.col},${c.row}`));
+        if (!map.cover.some(c => c.id === ui.cover)) ui.cover = '';
+      } else addCover(map, ui.brush, g.cells);
+      saveMap(map);
+      return render();
+    }
+    if (g.type === 'coverdrag') {
+      const map = loadMap();
+      const c = map.cover.find(x => x.id === g.id);
+      if (c && g.moved) {
+        const busy = tokenCells(map);
+        const other = coverAt(map.cover, g.to);
+        if (inGrid(map, g.to) && !busy.has(`${g.to.col},${g.to.row}`) && (!other || other.id === c.id)) Object.assign(c, g.to);
+        else setInfo('Case occupée.');
+        saveMap(map);
+      }
+      ui.cover = g.moved || ui.cover !== g.id ? g.id : '';
+      ui.selected = '';
+      ui.attack = null;
+      return render();
+    }
     if (g.type === 'drag') {
       if (g.moved) {
         if (!moveToken(g.token.id, g.to)) setInfo('Case occupée.');
         ui.selected = g.token.id;
       } else ui.selected = ui.selected === g.token.id ? '' : g.token.id;
+      ui.cover = '';
       return render();
     }
     if (g.type === 'pan' && !g.moved) {
@@ -619,6 +830,11 @@ export function bindBattle(scope = document) {
       if (ui.attack) return;
       if (g.token) {
         ui.selected = ui.selected === g.token ? '' : g.token;
+        ui.cover = '';
+        return render();
+      }
+      if (g.cover && !(ui.selected && canMove(profile, tokenById(ui.selected) || {}))) {
+        ui.cover = ui.cover === g.cover ? '' : g.cover;
         return render();
       }
       const sel = ui.selected && tokenById(ui.selected);
@@ -628,8 +844,9 @@ export function bindBattle(scope = document) {
         render();
         return setInfo(`${sel.label || 'Jeton'} : ${d}`);
       }
-      if (ui.selected) {
+      if (ui.selected || ui.cover) {
         ui.selected = '';
+        ui.cover = '';
         render();
       }
     }
@@ -651,7 +868,24 @@ export function bindBattle(scope = document) {
       return zoomAt(Number(ds.btZoom), r.left + r.width / 2, r.top + r.height / 2);
     }
     if ('btFit' in ds) return fit();
+    if ('btDecor' in ds) {
+      ui.decor = !ui.decor;
+      ui.brush = '';
+      ui.tool = '';
+      return render();
+    }
+    if (ds.btCoverHp) return updateCover(c => {
+      const max = coverType(c.type).hp;
+      c.hp = ds.btCoverHp === 'reset' ? max : Math.max(0, Math.min(max, c.hp + Number(ds.btCoverHp)));
+    });
+    if ('btCoverDelete' in ds) {
+      return updateCover((c, map) => {
+        map.cover = map.cover.filter(x => x.id !== c.id);
+        ui.cover = '';
+      });
+    }
     if ('btClose' in ds) {
+      ui.cover = '';
       ui.selected = '';
       ui.attack = null;
       return render();
@@ -659,6 +893,7 @@ export function bindBattle(scope = document) {
     if (ds.btTurn) {
       if (ui.attack) return;
       ui.selected = ds.btTurn;
+      ui.cover = '';
       return render();
     }
     if ('btInit' in ds) {
@@ -685,6 +920,7 @@ export function bindBattle(scope = document) {
     if (ds.btTool) {
       ui.tool = ui.tool === ds.btTool ? '' : ds.btTool;
       ui.placing = false;
+      ui.decor = false;
       return render();
     }
     if ('btPlace' in ds) {
@@ -768,6 +1004,7 @@ export function bindBattle(scope = document) {
       }
       return render();
     }
+    if (el.matches('[data-bt-cover-type]')) return updateCover(c => Object.assign(c, { type: el.value, hp: coverType(el.value).hp }));
     if (el.matches('[data-bt-label]')) return updateToken(t => (t.label = el.value.slice(0, 24)));
     if (el.matches('[data-bt-preset]')) return updateToken(t => {
       const was = presetById(t.profile.preset).name;

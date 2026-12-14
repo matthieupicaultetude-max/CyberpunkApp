@@ -281,7 +281,13 @@ Onglet **Table > Battlemap** : un plateau de jeu numérique partagé, dans l'esp
 - « 🎲 Attaquer » lance le jet (critiques sur 10 et 1), les dégâts, retire l'armure (moitié en mêlée) et ajoute 5 en blessure critique (deux 6). Rien n'est appliqué tant qu'on ne touche pas « Appliquer les dégâts » : on peut simuler son tour. Appliquer retire les PV et use l'armure de 1. Chaque attaque part dans le journal des jets du MJ.
 - Timeline en haut du plateau : le MJ lance l'initiative (REF + 1d10 pour chaque personnage sur la carte), l'ordre du tour s'affiche avec le round et le personnage actif en surbrillance (aussi sur son jeton). « ▶ Suivant » passe au suivant ; un joueur a « Fin de mon tour » quand c'est à lui. Toucher une entrée sélectionne le personnage. Synchro sous `fia-table-init-v1`.
 
-Logique pure dans `battle/model.js` et `battle/combat.js` (testées dans `tests/battle.test.mjs` et `tests/combat.test.mjs`), interface dans `battle/table.js`.
+**Décors et couverture (livre p. 182-183).** Avec « 🧱 Décors », le MJ a une palette des 11 couvertures du livre (acier, pierre, verre blindé, béton, bois, plâtre/plastique, épais ou fin, avec leurs PV ; le plâtre fin n'est pas une couverture). On glisse un matériau sur une case, ou on le touche puis on peint plusieurs cases d'un glissé ; la gomme retire, un bloc se déplace en le glissant, et la bulle du décor permet de changer le matériau, ajuster ou réparer les PV, supprimer.
+
+- Une case de décor intacte bloque le passage. Trait plein = épais, pointillé = fin, ✕ = détruit (ne protège plus).
+- Si un décor intact coupe la ligne de vue entre le tireur et la cible, la cible est à couvert (🛡 au-dessus d'elle) : le tir touche le décor, sans armure, et l'excédent de dégâts est perdu. L'acier ne craint ni la bagarre ni les arts martiaux (cyberbras ou CORPS 10+ : au MJ de trancher). Pas de couverture partielle.
+- Les décors sont enregistrés avec la carte (`fia-table-map-v1`).
+
+Logique pure dans `battle/model.js`, `battle/combat.js` et `battle/cover.js` (testées dans `tests/battle.test.mjs`, `tests/combat.test.mjs` et `tests/cover.test.mjs`), interface dans `battle/table.js`.
 
 ## Black market
 
