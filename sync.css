@@ -1,0 +1,54 @@
+#fia-sync-badge {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1000;
+  padding: 6px 10px;
+  border: 1px solid #3a3a3a;
+  border-radius: 999px;
+  background: #0d0d0dcc;
+  color: #9a9a9a;
+  font: 600 11px/1.2 ui-monospace, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+#fia-sync-badge[data-status='ok'] { color: #c8ff3d; border-color: #c8ff3d66; }
+#fia-sync-badge[data-status='envoi'],
+#fia-sync-badge[data-status='connexion'] { color: #5ee7ff; border-color: #5ee7ff66; }
+#fia-sync-badge[data-status='hors-ligne'] { color: #ffb347; border-color: #ffb34766; }
+#fia-sync-badge[data-status='erreur'] { color: #ff4d6d; border-color: #ff4d6d66; }
+
+.sync-dialog {
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid #c8ff3d66;
+  background: #0b0b0b;
+  color: #e6e6e6;
+  font-family: system-ui, sans-serif;
+}
+.sync-dialog::backdrop { background: #000c; }
+.sync-dialog h2 { margin: 0 0 8px; color: #c8ff3d; font-size: 20px; }
+.sync-dialog p, .sync-dialog small { color: #a8a8a8; line-height: 1.45; }
+.sync-dialog label { display: grid; gap: 6px; margin-top: 12px; font-weight: 600; }
+.sync-dialog input {
+  padding: 10px;
+  border: 1px solid #444;
+  background: #151515;
+  color: #fff;
+  font: 600 16px ui-monospace, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+}
+.sync-dialog .sync-error { color: #ff4d6d; }
+.sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.sync-actions button {
+  padding: 9px 14px;
+  border: 1px solid #555;
+  background: transparent;
+  color: #ddd;
+  cursor: pointer;
+}
+.sync-actions .primary { border-color: #c8ff3d; background: #c8ff3d; color: #000; font-weight: 700; }
+@media (max-width: 700px) {
+  #fia-sync-badge { bottom: 84px; right: 8px; }
+}

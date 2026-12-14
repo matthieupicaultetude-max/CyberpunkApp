@@ -29,6 +29,33 @@ Compilation Vite et parcours automatisé Chromium : accueil, modification et per
 
 Le build cible `/CyberpunkApp/`. Le workflow **Publier le site sur GitHub Pages** compile puis déploie `dist` à chaque push sur `main`. Choisir **GitHub Actions** comme source dans les paramètres Pages. Voir la section Plateau MJ pour le parcours complet de publication. Aucun déploiement ne se déclenche automatiquement à l’enregistrement d’un lieu.
 
+## Synchronisation entre appareils (Firebase)
+
+Les fiches, connaissances du glossaire, PNJ et plateaux sont partagés en direct entre tous les appareils d’une même **campagne** grâce à Firestore (plan gratuit Spark de Firebase). L’application continue d’écrire dans le localStorage ; `sync.js` envoie les clés partagées vers `campaigns/{CODE}/kv/{clé}` et réécrit localement ce qui arrive des autres appareils. Les écrans déjà ouverts se mettent à jour comme pour un second onglet. La dernière écriture l’emporte, clé par clé. Les valeurs volumineuses (portraits) sont découpées en morceaux de 300 000 caractères.
+
+Restent propres à chaque appareil : le profil choisi (`fia-session`), le code de campagne (`fia-campaign`), les dossiers importés à la main (`fia-glossary-received-*`) et le fond de carte importé (IndexedDB).
+
+### Mise en place (une fois)
+
+1. Créer un projet sur la console Firebase, activer **Authentication → Anonyme** et créer **Firestore Database** en mode production.
+2. Coller le contenu de `firestore.rules` dans **Firestore → Règles** et publier.
+3. Ajouter une application Web au projet et recopier son `firebaseConfig` dans `firebase-config.js`. Ces valeurs ne sont pas secrètes.
+4. Publier le site. Tant que `apiKey` est vide, l’application fonctionne comme avant, sans synchronisation ni fenêtre de campagne.
+
+### Utilisation
+
+Au premier lancement, chaque appareil demande un **code de campagne** (4 à 24 caractères). Tous les appareils de la table saisissent le même code. Le badge en bas à droite indique l’état (Synchronisé, Hors ligne, Erreur) et permet de changer ou quitter la campagne. « Continuer sans synchro » garde le fonctionnement local.
+
+À la connexion, les données déjà présentes dans la campagne remplacent celles de l’appareil ; ce qui n’existe que sur l’appareil est envoyé. Le MJ peut donc amorcer une nouvelle campagne depuis son navigateur actuel en rejoignant un code neuf en premier. Hors ligne, les modifications sont gardées et envoyées au retour du réseau.
+
+### Sécurité
+
+Le code de campagne fait office de mot de passe partagé : choisir un code peu devinable. Toutes les données d’une campagne (y compris les notes MJ des PNJ) sont lisibles par les appareils qui connaissent le code ; le filtrage MJ/joueur reste un filtrage d’affichage, suffisant pour une table privée de confiance.
+
+### Vérification
+
+`npm test` couvre les règles de clés, la normalisation du code et le découpage. Le parcours à deux appareils a été vérifié dans Chromium contre l’émulateur Firebase (Auth + Firestore) : amorçage par le MJ, réception à la connexion, fiche joueur reçue par le MJ, modification MJ visible en direct sur l’écran joueur, valeur de 950 Ko, remplacement et suppression, isolement entre campagnes, code mémorisé, mode local, affichage mobile, aucune erreur JavaScript. Pour rejouer contre l’émulateur : `VITE_FIREBASE_EMULATOR=127.0.0.1 npm run dev` avec une configuration de projet `demo-*`.
+
 ## Profils locaux
 
 L’écran d’entrée propose MJ, J1 et J2, sans mot de passe. J1 et J2 disposent de données distinctes dans le localStorage (`fia-profile-j1` et `fia-profile-j2`). L’ancienne sauvegarde `agent-demo` est récupérée dans J1 à sa première ouverture, sans supprimer la source. La sélection est conservée dans le sessionStorage de l’onglet jusqu’à déconnexion. Le profil MJ affiche les résumés des deux fiches sur le même navigateur et permet leur actualisation.
