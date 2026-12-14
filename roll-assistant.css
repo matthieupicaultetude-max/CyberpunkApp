@@ -9,9 +9,10 @@
 .ra-favs button.is-on { border-color: var(--accent, #c8ff3d); color: #fff; }
 .ra-favs button.is-on b { color: var(--accent, #c8ff3d); }
 .ra-fav-empty { margin: 0; font-size: 12px; line-height: 1.4; color: #777; }
-.ra-action-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
-.ra-star { width: 46px; height: 44px; border: 1px solid #3a3a3a; border-radius: 8px; background: #0d0d0d; color: #aaa; font-size: 22px; line-height: 1; }
-.ra-star.is-on { border-color: var(--accent, #c8ff3d); color: var(--accent, #c8ff3d); }
+.ra-current { display: grid; justify-items: center; gap: 8px; }
+.ra-current strong { font: 600 18px/1.2 system-ui, sans-serif; color: #f1f1ee; }
+.ra-star { padding: 7px 14px; border: 1px solid #3a3a3a; border-radius: 999px; background: #121212; color: #ccc; font: 13px system-ui, sans-serif; }
+.ra-star.is-on { border-color: var(--accent, #c8ff3d); background: var(--accent, #c8ff3d); color: #000; font-weight: 600; }
 .ra-stage { flex: 1; display: grid; place-items: center; align-content: center; gap: 14px; padding: 20px 0; text-align: center; }
 .ra-die-button { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
 .ra-die-button:focus-visible { outline: 2px solid var(--accent, #c8ff3d); outline-offset: 6px; }
