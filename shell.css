@@ -135,9 +135,8 @@
 /* Allègement des pages : titres de rubrique redondants avec la barre */
 .sh-page .page-heading,
 .sh-page > footer,
-.sh-page .eyebrow,
-.sh-page .source-note,
-.sh-page .map-intro .eyebrow { display: none; }
+.sh-page .glossary .eyebrow,
+.sh-page .glossary .source-note { display: none; }
 
 /* Mobile : menu en bas, 4 entrées */
 @media (max-width: 760px) {
@@ -173,8 +172,6 @@
 }
 
 /* Éléments secondaires masqués dans le cadre épuré */
-.sh-page .map-intro,
-.sh-page .map-background-status,
 .sh-page .rules-head .hint:empty { display: none; }
 .sh-page details > summary { cursor: pointer; color: #9a9a9a; font-size: 12px; padding: 6px 0; }
 .sh-page .knowledge-import,
@@ -192,9 +189,4 @@
 .sh-login-list b { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #000; font-size: 13px; }
 .sh-login-list span { flex: 1; }
 .sh-login-list i { font-style: normal; color: #666; }
-.sh-page .map-filters { grid-template-columns: 1.6fr 1fr 1fr; gap: 8px; align-items: center; margin: 0 0 12px; }
-.sh-page .map-filters input, .sh-page .map-filters select { margin: 0; }
-@media (max-width: 760px) {
-  .sh-page .map-filters { grid-template-columns: 1fr 1fr; }
-  .sh-page .map-filters .map-search { grid-column: 1 / -1; }
-}
+
