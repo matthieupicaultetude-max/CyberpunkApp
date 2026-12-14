@@ -220,6 +220,21 @@ Côté MJ, chaque bloc porte des cases J1 et J2. Par défaut, les joueurs voient
 
 Vérification : `npm test` contrôle que les 72 repères ont une fiche, que les 52 fiches sont complètes et que les battle maps sont reliées. Les 52 images répondent 200 sans Referer. Parcours Chromium : fiche MJ avec illustration chargée, cases J1/J2, J1 limité à l’histoire, secrets et battle map reçus en direct par J1 après activation, J2 inchangé, ouverture plein écran, ajout d’une battle map par le MJ, mobile 390 px sans débordement, aucune erreur JavaScript.
 
+## Fiche de personnage Cyberpunk RED
+
+Onglet **Fiche RED** pour J1 et J2, et onglet **FICHES RED** côté MJ, qui affiche les deux fiches éditables. Chaque fiche est enregistrée sous `fia-red-sheet-j1` ou `fia-red-sheet-j2`. Elle est donc synchronisée avec la campagne : le MJ voit en direct les fiches des joueurs et peut, par exemple, retirer des PV, que le joueur voit aussitôt.
+
+Contenu, selon les règles de base de Cyberpunk RED (`red-rules.js`) :
+
+- Pseudo, rôle et rang de la capacité de rôle (les 10 rôles).
+- Les 10 caractéristiques. PV max = 10 + 5 × arrondi supérieur de (CORPS + VOLONTÉ) / 2. Seuil de blessure grave = moitié des PV (−2 aux actions en dessous). Sauvegarde contre la mort = CORPS. Humanité max = EMP × 10, et l’EMP actuelle suit l’Humanité. Chance dépensable.
+- 67 compétences en 9 groupes, avec leur caractéristique, la mention ×2 et les 13 compétences de base à 2. La base (car. + niveau) est un bouton qui lance 1d10 : un 10 ajoute un d10, un 1 en retranche un.
+- PA tête et corps, armes, cyberware avec total de perte d’Humanité, eurodollars, réputation, points d’amélioration, blessures critiques, équipement et notes.
+
+Les changements s’enregistrent à chaque modification de champ. Une mise à jour reçue pendant une saisie conserve le champ en cours. Quand CORPS ou VOLONTÉ changent, les blessures déjà subies sont conservées. L’ancienne fiche « caractéristiques maison » reste disponible dans les outils de campagne.
+
+Vérification : `npm test` (formules de PV, dérivés, compétences, normalisation, blessures, jets). Parcours Chromium : saisie et recalcul, état gravement blessé, base et jet de compétence, armes et cyberware, fiche J1 visible par le MJ, dégâts du MJ reçus en direct par J1, persistance après rechargement, mobile 390 px, aucune erreur JavaScript.
+
 ## Interface joueur — trois onglets
 
 La navigation principale propose désormais Personnage (accueil), Relations et Carte. L’accueil affiche un cadre de personnage avec portrait, prénom, nom, surnom, classe, indicateurs PV/fonds et aperçu des trois premières relations. Le bouton « Modifier le dossier » ouvre l’édition de l’identité et l’import d’un portrait PNG/JPG/WebP de 1 Mo maximum ; le portrait reste sur le navigateur et peut être retiré.
