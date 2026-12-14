@@ -117,6 +117,53 @@ function resultText(check, r) {
   return `<p class="ra-total">${r.total}</p><p class="ra-detail">${check.base} + ${r.roll}${r.extra ? (r.extra > 0 ? ' + ' : ' − ') + Math.abs(r.extra) : ''}</p>${crit}`;
 }
 
+// ---------------------------------------------------------------- favoris
+
+export const favKey = player => `fia-roll-favorites-${player}`;
+
+export function readFavorites(player) {
+  try {
+    const list = JSON.parse(localStorage.getItem(favKey(player)) || '[]');
+    return Array.isArray(list) ? list.filter(v => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function toggleFavorite(player, value) {
+  const list = readFavorites(player);
+  const next = list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+  localStorage.setItem(favKey(player), JSON.stringify(next));
+}
+
+/** Retrouve la catégorie et le libellé d'une action (null si elle n'existe plus, ex. arme retirée). */
+function findAction(categories, value) {
+  for (const [id, , actions] of categories) {
+    const found = actions.find(([v]) => v === value);
+    if (found) return { category: id, label: found[1] };
+  }
+  return null;
+}
+
+function favoritesView(player, sheet, categories) {
+  const items = readFavorites(player)
+    .map(value => ({ value, found: findAction(categories, value) }))
+    .filter(f => f.found);
+  const list = items.length
+    ? items
+        .map(({ value, found }) => {
+          let base = '';
+          try {
+            const check = buildCheck(sheet, parseAction(value));
+            base = check.type === 'deathsave' ? `≤${check.target}` : String(check.base);
+          } catch {}
+          return `<button type="button" data-ra-pick="${esc(value)}" class="${value === state.action ? 'is-on' : ''}"><span>${esc(found.label.replace(/^Attaquer — /, ''))}</span><b>${base}</b></button>`;
+        })
+        .join('')
+    : '<p class="ra-fav-empty">Touchez ☆ en bas pour ajouter un favori.</p>';
+  return `<div class="ra-favs" role="navigation" aria-label="Jets favoris"><h3>★ Favoris</h3>${list}</div>`;
+}
+
 function assistantHtml(player) {
   const sheet = loadSheet(player);
   const { categories, category } = currentChoice(sheet);
@@ -125,17 +172,18 @@ function assistantHtml(player) {
   const weapon = action.type === 'attack' && action.weapon >= 0 ? sheet.weapons[action.weapon] : null;
   const needsKind = weapon && !weaponKind(weapon.kind);
   const sum = check.type === 'deathsave' ? `Corps ${check.target} · réussite si 1d10 ≤ ${check.target}` : `${formula(check)} = <b>${check.base}</b> + 1d10`;
-  return `<div class="ra-stage">
+  const isFav = readFavorites(player).includes(state.action);
+  return `<div class="ra-main">${favoritesView(player, sheet, categories)}<div class="ra-stage">
       <button type="button" class="ra-die-button" data-ra-roll aria-label="Lancer 1d10">${dieView(state.result)}</button>
       <div class="ra-out" aria-live="polite" data-ra-out>${resultText(check, state.result)}</div>
-    </div>
+    </div></div>
     <div class="ra-bar">
       <label><span class="sr-only">Type de lancer</span><select data-ra="category">${categories
         .map(([id, label]) => `<option value="${id}" ${id === category[0] ? 'selected' : ''}>${esc(label)}</option>`)
         .join('')}</select></label>
-      <label><span class="sr-only">Action</span><select data-ra="action">${category[2]
+      <div class="ra-action-row"><label><span class="sr-only">Action</span><select data-ra="action">${category[2]
         .map(([v, label]) => `<option value="${v}" ${v === state.action ? 'selected' : ''}>${esc(label)}</option>`)
-        .join('')}</select></label>
+        .join('')}</select></label><button type="button" class="ra-star ${isFav ? 'is-on' : ''}" data-ra-fav aria-pressed="${isFav}" aria-label="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${isFav ? '★' : '☆'}</button></div>
       ${needsKind ? `<label class="ra-kind">Type d’arme <select data-ra="kind"><option value="">Choisir…</option>${WEAPON_KINDS.map(k => `<option value="${k.id}">${esc(k.label)}</option>`).join('')}</select></label>` : ''}
       <p class="ra-sum">${sum}</p>
       <button type="button" class="ra-roll" data-ra-roll>Lancer 1d10</button>
@@ -172,7 +220,22 @@ export function bindRollAssistant(scope = document) {
   });
 
   root.addEventListener('click', event => {
-    if (!event.target.closest('[data-ra-roll]') || rolling) return;
+    if (rolling) return;
+    if (event.target.closest('[data-ra-fav]')) {
+      toggleFavorite(player, state.action);
+      return render();
+    }
+    const pick = event.target.closest('[data-ra-pick]');
+    if (pick) {
+      const found = findAction(rollCategories(loadSheet(player)), pick.dataset.raPick);
+      if (found) {
+        state.category = found.category;
+        state.action = pick.dataset.raPick;
+        state.result = null;
+      }
+      return render();
+    }
+    if (!event.target.closest('[data-ra-roll]')) return;
     const sheet = loadSheet(player);
     currentChoice(sheet);
     const check = buildCheck(sheet, parseAction(state.action));
@@ -211,7 +274,7 @@ export function bindRollAssistant(scope = document) {
 
   const onStorage = event => {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
-    if (event.key === sheetKey(player) && !rolling && !root.contains(document.activeElement)) render();
+    if ((event.key === sheetKey(player) || event.key === favKey(player)) && !rolling && !root.contains(document.activeElement)) render();
   };
   window.addEventListener('storage', onStorage);
 }

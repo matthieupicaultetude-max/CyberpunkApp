@@ -254,6 +254,8 @@ La fiche RED est découpée en quatre parties : État, Compétences, Équipement
 
 Onglet joueur **Jets** : un d10 animé au centre. En bas, on choisit le type de lancer (Combat, Survie et soins, Rôle et réputation, un groupe de compétences ou Caractéristiques), puis l'action. L'app affiche directement caractéristique + compétence (avec le malus de blessure éventuel) et lance le dé en touchant le bouton ou le dé lui-même. Critiques sur 10 et 1, sauvegarde contre la mort (1d10 ≤ CORPS). Pas de DD ni de jet opposé : la table s'en charge.
 
+L'étoile ☆ à côté de l'action la met en favori : les favoris (`fia-roll-favorites-<j1|j2>`, synchronisés) apparaissent dans un menu à gauche du dé avec leur base, et un toucher sélectionne l'action.
+
 Chaque jet part dans le journal partagé (`fia-roll-log-v1`, synchronisé) que le MJ suit en direct dans **Table > Jets**. Le type d'arme se règle dans la fiche RED ou au premier jet d'attaque. Logique pure dans `roll-model.js` (testée), interface dans `roll-assistant.js`.
 
 ## Interface joueur — trois onglets
