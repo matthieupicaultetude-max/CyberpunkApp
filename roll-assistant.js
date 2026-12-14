@@ -52,7 +52,7 @@ function logItems(list) {
 /** Journal complet, pour l'onglet MJ. */
 export function rollLogView() {
   return `<section class="panel roll-log-panel" data-roll-log>
-    <div class="panel-title"><h3>Journal des jets</h3><button type="button" class="text-button" data-clear-log>Vider le journal</button></div>
+    <div class="panel-title"><h3>Jets de la table</h3><button type="button" class="text-button" data-clear-log>Vider</button></div>
     <div data-roll-log-list>${logItems(readLog())}</div>
   </section>`;
 }
@@ -159,31 +159,31 @@ function attackOptions(sheet, check) {
   if (kind?.autofire) {
     html += `<div class="ra-choice" role="radiogroup" aria-label="Mode de tir">
       <label><input type="radio" name="ra-mode" value="single" ${state.mode !== 'autofire' ? 'checked' : ''}> Tir simple</label>
-      <label><input type="radio" name="ra-mode" value="autofire" ${state.mode === 'autofire' ? 'checked' : ''}> Tir automatique (10 balles)</label>
+      <label><input type="radio" name="ra-mode" value="autofire" ${state.mode === 'autofire' ? 'checked' : ''}> Automatique</label>
     </div>`;
   }
-  if (kind && !kind.ranged) html += '<p class="hint">Mêlée : le défenseur oppose DEX + Esquive + 1d10.</p>';
+  if (kind && !kind.ranged) html += '<p class="hint">Le défenseur oppose DEX + Esquive + 1d10.</p>';
   return html;
 }
 
 function targetSection(check) {
   if (check.type === 'deathsave') {
-    return `<label>Pénalité de sauvegarde actuelle (+1 à chaque sauvegarde réussie)
+    return `<label>Malus (+1 par sauvegarde réussie)
       <input type="number" min="0" max="10" data-ra="deathPenalty" value="${state.deathPenalty}"></label>
-      <p class="hint">Réussite si 1d10 ≤ CORPS ${check.target} − pénalité. Un 10 est toujours un échec.</p>`;
+      <p class="hint">Réussite si 1d10 ≤ CORPS ${check.target} − malus. 10 = échec.</p>`;
   }
-  if (check.type === 'initiative') return '<p class="hint">Pas de difficulté : on se classe du plus haut au plus bas.</p>';
+  if (check.type === 'initiative') return '<p class="hint">Le plus haut agit en premier.</p>';
   const ranged = isRanged(check);
   const radio = (value, label) =>
     `<label><input type="radio" name="ra-target" value="${value}" ${state.target === value ? 'checked' : ''}> ${label}</label>`;
   return `<div class="ra-choice" role="radiogroup" aria-label="Type de difficulté">
-      ${ranged ? radio('range', 'Portée de l’arme') : radio('dv', 'Difficulté (DD)')}
-      ${radio('opposed', ranged ? 'Esquive de la cible' : 'Jet adverse')}
+      ${ranged ? radio('range', 'Portée') : radio('dv', 'DD')}
+      ${radio('opposed', ranged ? 'Esquive' : 'Opposé')}
       ${ranged ? '' : radio('none', 'Aucune')}
     </div>
     ${
       state.target === 'range' && ranged
-        ? `<label>Distance de la cible <select data-ra="band">${rangeBands
+        ? `<label>Distance <select data-ra="band">${rangeBands
             .map((b, i) => {
               const dv = rangeDv(check.kind, i, check.mode);
               return `<option value="${i}" ${state.band === i ? 'selected' : ''} ${dv == null ? 'disabled' : ''}>${b} m${dv == null ? ' (hors de portée)' : ` — DD ${dv}`}</option>`;
@@ -200,7 +200,7 @@ function targetSection(check) {
     }
     ${
       state.target === 'opposed'
-        ? `<label>Résultat du jet adverse <input type="number" min="0" max="60" data-ra="opposed" value="${state.opposed}"></label>`
+        ? `<label>Jet adverse <input type="number" min="0" max="60" data-ra="opposed" value="${state.opposed}"></label>`
         : ''
     }`;
 }
@@ -211,13 +211,13 @@ function modifiers(sheet, check) {
     `<label class="ra-check"><input type="checkbox" data-ra="${key}" ${state[key] ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
   const attack = check.type === 'attack' && check.mode !== 'autofire';
   return `<div class="ra-mods">
-    ${attack ? box('aimed', 'Tir visé (−8, tête : dégâts ×2)') : ''}
-    ${box('complementary', 'Compétence complémentaire (+1)')}
-    ${box('extraTime', 'Prendre 4 fois plus de temps (+1)')}
-    <div class="ra-stepper"><span>Conditions difficiles (−2 chacune)</span>
+    ${attack ? box('aimed', 'Tir visé −8') : ''}
+    ${box('complementary', 'Complémentaire +1')}
+    ${box('extraTime', 'Temps ×4 +1')}
+    <div class="ra-stepper"><span>Conditions difficiles −2</span>
       <button type="button" data-ra-step="situational" data-delta="-1" aria-label="Retirer">−</button><b>${state.situational}</b>
       <button type="button" data-ra-step="situational" data-delta="1" aria-label="Ajouter">+</button></div>
-    <div class="ra-stepper"><span>Points de Chance (reste ${sheet.luck})</span>
+    <div class="ra-stepper"><span>Chance <small>(reste ${sheet.luck})</small></span>
       <button type="button" data-ra-step="luck" data-delta="-1" aria-label="Retirer">−</button><b>${Math.min(state.luck, sheet.luck)}</b>
       <button type="button" data-ra-step="luck" data-delta="1" aria-label="Ajouter">+</button></div>
   </div>`;
@@ -257,17 +257,17 @@ function assistantHtml(player) {
     check.type === 'deathsave'
       ? `1d10 ≤ ${check.target - (state.deathPenalty || 0)}`
       : `${formula(check)} = <b>${check.base}</b> + 1d10${dv != null && state.target !== 'none' ? ` contre <b>${dv}</b>` : ''}`;
-  return `<div class="ra-step"><h3>1. Que fait votre personnage ?</h3>
+  return `<div class="ra-step"><h3>Action</h3>
       <select data-ra="action" aria-label="Action">${actionOptions(sheet)}</select>
       ${check.type === 'attack' ? attackOptions(sheet, check) : ''}
     </div>
-    <div class="ra-step"><h3>2. Contre quoi ?</h3>${targetSection(check)}</div>
-    ${check.type === 'deathsave' ? '' : `<div class="ra-step"><h3>3. Bonus et malus</h3>${modifiers(sheet, check)}</div>`}
+    <div class="ra-step"><h3>Contre</h3>${targetSection(check)}</div>
+    ${check.type === 'deathsave' ? '' : `<div class="ra-step"><h3>Modificateurs</h3>${modifiers(sheet, check)}</div>`}
     <div class="ra-summary"><span>${sum}</span>
       <button type="button" class="ra-roll" data-ra-roll>🎲 Lancer 1d10</button></div>
     <div data-ra-result aria-live="polite">${resultView(check)}</div>
-    <h3 class="ra-log-title">Derniers jets de la table</h3>
-    <div data-ra-log>${logItems(readLog().slice(0, 6))}</div>`;
+    <h3 class="ra-log-title">Derniers jets</h3>
+    <div data-ra-log>${logItems(readLog().slice(0, 3))}</div>`;
 }
 
 export function rollAssistantView(player) {
@@ -362,7 +362,7 @@ export function bindRollAssistant(scope = document) {
 
   const onStorage = event => {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
-    if (event.key === LOG_KEY) root.querySelector('[data-ra-log]').innerHTML = logItems(readLog().slice(0, 6));
+    if (event.key === LOG_KEY) root.querySelector('[data-ra-log]').innerHTML = logItems(readLog().slice(0, 3));
     if (event.key === sheetKey(player) && !root.contains(document.activeElement)) render();
   };
   window.addEventListener('storage', onStorage);

@@ -241,6 +241,15 @@ Onglet **Règles** pour les joueurs et **RÈGLES** pour le MJ : un aide-mémoire
 
 Dix sections dépliables : tests de compétence (DD, critiques, modificateurs, Chance), tour de combat, combat à distance (tir visé, automatique, suppression, fusil à pompe, explosifs, avec les tableaux de DD par portée), mêlée et bagarre, dégâts et armure, blessures et mort, soins, netrunning, Humanité et cyberware, réputation et progression. La recherche ignore les accents et combine les mots (par exemple « sauvegarde mort »). Les données sont dans `rules-data.js`.
 
+## Navigation
+
+Quatre menus, en bas sur mobile et à gauche sur ordinateur, chacun avec ses sous-menus en pastilles (`shell.js`) :
+
+- Joueur : **Perso** (Fiche · Contacts · Dossier), **Jets**, **Ville** (Carte · Lieux · Corpos), **Règles**.
+- MJ : **Table** (Jets · Fiches J1/J2), **Ville** (Lieux · Carte · Corpos), **PNJ**, **Règles**.
+
+La fiche RED est découpée en quatre parties : État, Compétences, Équipement, Notes. Le badge de synchro et le changement de profil sont dans la barre du haut.
+
 ## Aide au jeu : jets pré-remplis
 
 Onglet joueur **Jets** : on choisit ce que fait le personnage (compétence, attaque avec une arme de la fiche, initiative, esquive, sauvegarde contre la mort, stabiliser, face-à-face, capacité de rôle ou caractéristique seule). L'app additionne la caractéristique et la compétence de la fiche RED, applique les malus de blessure, et propose les options : tir visé (−8), tir automatique, compétence complémentaire (+1), temps supplémentaire (+1), conditions difficiles (−2 chacune) et points de Chance (retirés de la fiche). La cible est un DD, le DD de portée de l'arme ou un jet adverse. Le d10 gère les critiques (10 relance et ajoute, 1 relance et retire) ; en cas de touche, on lance les dégâts (2d6 × marge en automatique) avec détection des blessures critiques (deux 6).

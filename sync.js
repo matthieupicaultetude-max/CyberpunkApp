@@ -248,7 +248,7 @@ export async function startSync({ timeout = 6000 } = {}) {
 // ---------------------------------------------------------------- interface
 
 const LABELS = {
-  local: 'Synchro désactivée',
+  local: 'Local',
   connexion: 'Connexion…',
   envoi: 'Envoi…',
   ok: 'Synchronisé',
@@ -264,7 +264,7 @@ function renderBadge(detail = '') {
     badge.id = 'fia-sync-badge';
     badge.type = 'button';
     badge.addEventListener('click', () => askCampaign(true));
-    document.body.append(badge);
+    (document.querySelector('[data-sync-slot]') || document.body).append(badge);
   }
   badge.dataset.status = status;
   const code = campaign || normalizeCampaignCode(getCampaign());

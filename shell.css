@@ -1,0 +1,192 @@
+/* Cadre de l'app : sobre, une couleur d'accent, menus compacts. */
+:root {
+  --accent: #c8ff3d;
+  --sh-bg: #0b0b0b;
+  --sh-line: #262626;
+  --sh-top: 52px;
+  --sh-nav: 200px;
+}
+
+.sh { min-height: 100vh; background: var(--sh-bg); }
+
+/* Barre du haut */
+.sh-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--sh-top);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: #0b0b0bf2;
+  border-bottom: 1px solid var(--sh-line);
+  backdrop-filter: blur(6px);
+}
+.sh-brand { border: 0; background: none; padding: 0; display: flex; }
+.sh-brand img { height: 22px; width: auto; }
+.sh-title { font: 600 15px/1 system-ui, Arial, sans-serif; color: #f1f1ee; letter-spacing: 0.2px; }
+.sh-sync { margin-left: auto; display: flex; }
+.sh-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--sh-line);
+  background: #141414;
+  color: #ddd;
+  border-radius: 999px;
+  padding: 5px 10px 5px 5px;
+  font: 12px system-ui, Arial, sans-serif;
+  max-width: 46vw;
+}
+.sh-who b {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #000;
+  font-size: 11px;
+}
+.sh-who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-who i { font-style: normal; color: #777; }
+
+/* Badge de synchro rangé dans la barre */
+.sh-sync #fia-sync-badge {
+  position: static;
+  padding: 4px 9px;
+  font-size: 10px;
+  background: transparent;
+  backdrop-filter: none;
+  white-space: nowrap;
+}
+
+/* Menu principal : colonne à gauche sur ordinateur */
+.sh-nav {
+  position: fixed;
+  top: var(--sh-top);
+  bottom: 0;
+  left: 0;
+  width: var(--sh-nav);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 10px;
+  background: #0e0e0e;
+  border-right: 1px solid var(--sh-line);
+}
+.sh-nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #9a9a9a;
+  padding: 12px 14px;
+  font: 14px system-ui, Arial, sans-serif;
+  text-align: left;
+}
+.sh-nav button span { font-size: 20px; width: 22px; text-align: center; }
+.sh-nav button:hover { background: #ffffff08; color: #ddd; }
+.sh-nav button.is-on { background: #ffffff0d; color: var(--accent); }
+
+.sh-main { margin-left: var(--sh-nav); padding: 18px 28px 40px; max-width: 1400px; box-sizing: border-box; }
+
+/* Sous-menus : pastilles */
+.sh-subtabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sh-subtabs::-webkit-scrollbar { display: none; }
+.sh-subtabs button {
+  flex: none;
+  border: 1px solid var(--sh-line);
+  background: #121212;
+  color: #aaa;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: 13px system-ui, Arial, sans-serif;
+}
+.sh-subtabs button.is-on { border-color: var(--accent); color: #000; background: var(--accent); font-weight: 600; }
+
+/* Choix J1 / J2 du MJ */
+.sh-seg { display: inline-flex; border: 1px solid var(--sh-line); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+.sh-seg button { border: 0; background: #121212; color: #aaa; padding: 8px 14px; font: 13px system-ui, Arial, sans-serif; }
+.sh-seg button + button { border-left: 1px solid var(--sh-line); }
+.sh-seg button.is-on { background: #262626; color: #fff; }
+
+/* MJ : choix de la fiche avec résumé */
+.mj-sheet-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.mj-sheet-pick button { display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--sh-line); border-radius: 10px; background: #121212; color: #bbb; padding: 10px 12px; font: 12px system-ui, Arial, sans-serif; min-width: 0; }
+.mj-sheet-pick button b { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #262626; color: #ddd; }
+.mj-sheet-pick button span { display: grid; gap: 2px; min-width: 0; }
+.mj-sheet-pick button strong { color: #eee; font-weight: 600; }
+.mj-sheet-pick button small { color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mj-sheet-pick button.is-on { border-color: var(--accent); color: #fff; }
+.mj-sheet-pick button.is-on b { background: var(--accent); color: #000; }
+@media (max-width: 760px) { .mj-sheet-pick { grid-template-columns: 1fr; } }
+
+/* Allègement des pages : titres de rubrique redondants avec la barre */
+.sh-page .page-heading,
+.sh-page > footer,
+.sh-page .glossary .eyebrow,
+.sh-page .glossary .source-note { display: none; }
+
+/* Mobile : menu en bas, 4 entrées */
+@media (max-width: 760px) {
+  .sh-top { padding: 0 12px; }
+  .sh-brand img { height: 18px; }
+  .sh-who span { display: none; }
+  .sh-who { padding: 4px 8px 4px 4px; }
+  .sh-nav {
+    top: auto;
+    right: 0;
+    width: auto;
+    height: 64px;
+    flex-direction: row;
+    gap: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+    border-right: 0;
+    border-top: 1px solid var(--sh-line);
+    background: #0e0e0ef5;
+    backdrop-filter: blur(6px);
+  }
+  .sh-nav button {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    border-radius: 0;
+    padding: 6px 0;
+    font-size: 11px;
+  }
+  .sh-nav button.is-on { background: transparent; box-shadow: inset 0 2px var(--accent); }
+  .sh-main { margin-left: 0; padding: 12px 12px 84px; }
+  .sh-subtabs { margin: 0 -12px 14px; padding: 0 12px; }
+}
+
+/* Éléments secondaires masqués dans le cadre épuré */
+.sh-page .rules-head .hint:empty { display: none; }
+.sh-page details > summary { cursor: pointer; color: #9a9a9a; font-size: 12px; padding: 6px 0; }
+.sh-page .knowledge-import,
+.sh-page .knowledge-tools-more { margin: 0 0 14px; }
+.sh-page .relations-heading { display: flex; justify-content: flex-end; margin: 0 0 14px; }
+.sh-page .primary, .sh-page .logout, .sh-page .text-button { border-radius: 8px; }
+
+/* Choix du profil */
+.sh-login { min-height: 100vh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 24px; box-sizing: border-box; background: var(--sh-bg); }
+.sh-login img { height: 34px; }
+.sh-login h1 { margin: 0; font: 600 24px system-ui, Arial, sans-serif; letter-spacing: 0; }
+.sh-login-list { display: grid; gap: 10px; width: min(360px, 100%); }
+.sh-login-list button { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--sh-line); border-radius: 12px; background: #121212; color: #ddd; font: 15px system-ui, Arial, sans-serif; text-align: left; }
+.sh-login-list button:hover { border-color: var(--accent); }
+.sh-login-list b { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #000; font-size: 13px; }
+.sh-login-list span { flex: 1; }
+.sh-login-list i { font-style: normal; color: #666; }
+
