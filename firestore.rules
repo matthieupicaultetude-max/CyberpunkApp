@@ -1,9 +1,5 @@
 rules_version = '2';
 
-// À coller dans la console Firebase → Firestore Database → Règles, puis « Publier ».
-// Tout appareil connecté (authentification anonyme) qui connaît le code d'une campagne
-// peut lire et écrire ses données. Le code de campagne fait office de mot de passe partagé :
-// choisissez-le assez long et ne le diffusez qu'à votre table.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /campaigns/{code}/{document=**} {
