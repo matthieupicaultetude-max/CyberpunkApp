@@ -274,7 +274,13 @@ Onglet **Table > Battlemap** : un plateau de jeu numérique partagé, dans l'esp
 - Outil « 📏 Mesurer » pour toute distance, zoom à la molette ou au pincement, déplacement de la carte au doigt, bouton ⤢ pour revoir toute la carte. Le MJ peut bouger tous les jetons ; un joueur ne bouge que le sien.
 - Synchro : la carte et les jetons du MJ sous `fia-table-map-v1`, la position de chaque joueur sous `fia-table-pos-<j1|j2>` (pas de conflit quand deux joueurs bougent en même temps).
 
-Logique pure dans `battle/model.js` (testée dans `tests/battle.test.mjs`), interface dans `battle/table.js`.
+**Personnages et simulation de combat.** Les jetons sont des personnages : chaque joueur pose le sien (tiré de sa fiche RED) et le MJ ajoute des PNJ avec un profil de combat du livre (Boosterganger, Road Ganger, Agent de sécurité, Garde du corps, Netrunner, Chef reclaimer, Officier de sécurité, Outrider), avec nom et portrait possibles depuis la bibliothèque PNJ.
+
+- Toucher un personnage ouvre sa fiche rapide : PV, PA tête/corps, MOVE, esquive, état, armes (avec leur base d'attaque). Les joueurs voient seulement l'état des PNJ, pas leurs PV.
+- Choisir une arme affiche au-dessus de chaque cible le DD selon la distance (tableau de portée du livre), ou l'esquive adverse en mêlée, ✕ si hors de portée. Toucher une cible prépare l'attaque : distance, tranche de portée, base + d10 contre DD, tir automatique si l'arme le permet.
+- « 🎲 Attaquer » lance le jet (critiques sur 10 et 1), les dégâts, retire l'armure (moitié en mêlée) et ajoute 5 en blessure critique (deux 6). Rien n'est appliqué tant qu'on ne touche pas « Appliquer les dégâts » : on peut simuler son tour. Appliquer retire les PV et use l'armure de 1. Chaque attaque part dans le journal des jets du MJ.
+
+Logique pure dans `battle/model.js` et `battle/combat.js` (testées dans `tests/battle.test.mjs` et `tests/combat.test.mjs`), interface dans `battle/table.js`.
 
 ## Black market
 
