@@ -6,12 +6,12 @@ export const NAV = {
   player: [
     { id: 'perso', icon: '◎', label: 'Perso', tabs: [['sheet', 'Fiche'], ['create', 'Création'], ['relations', 'Contacts'], ['dashboard', 'Dossier']] },
     { id: 'jets', icon: '⚄', label: 'Jets', tabs: [['rolls', 'Jets']] },
-    { id: 'ville', icon: '⌖', label: 'Ville', tabs: [['map', 'Carte'], ['plateau', 'Lieux'], ['glossary', 'Corpos']] },
+    { id: 'ville', icon: '⌖', label: 'Ville', tabs: [['map', 'Carte'], ['plateau', 'Lieux'], ['market', 'Market'], ['glossary', 'Corpos']] },
     { id: 'regles', icon: '§', label: 'Règles', tabs: [['rules', 'Règles']] },
   ],
   mj: [
     { id: 'table', icon: '⚄', label: 'Table', tabs: [['rolls', 'Jets'], ['sheets', 'Fiches']] },
-    { id: 'ville', icon: '⌖', label: 'Ville', tabs: [['plateau', 'Lieux'], ['map', 'Carte'], ['glossary', 'Corpos']] },
+    { id: 'ville', icon: '⌖', label: 'Ville', tabs: [['plateau', 'Lieux'], ['map', 'Carte'], ['market', 'Market'], ['glossary', 'Corpos']] },
     { id: 'pnj', icon: '☰', label: 'PNJ', tabs: [['npcs', 'PNJ']] },
     { id: 'regles', icon: '§', label: 'Règles', tabs: [['rules', 'Règles']] },
   ],

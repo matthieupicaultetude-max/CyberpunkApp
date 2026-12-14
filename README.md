@@ -245,8 +245,8 @@ Dix sections dépliables : tests de compétence (DD, critiques, modificateurs, C
 
 Quatre menus, en bas sur mobile et à gauche sur ordinateur, chacun avec ses sous-menus en pastilles (`shell.js`) :
 
-- Joueur : **Perso** (Fiche · Création · Contacts · Dossier), **Jets**, **Ville** (Carte · Lieux · Corpos), **Règles**.
-- MJ : **Table** (Jets · Fiches J1/J2), **Ville** (Lieux · Carte · Corpos), **PNJ**, **Règles**.
+- Joueur : **Perso** (Fiche · Création · Contacts · Dossier), **Jets**, **Ville** (Carte · Lieux · Market · Corpos), **Règles**.
+- MJ : **Table** (Jets · Fiches J1/J2), **Ville** (Lieux · Carte · Market · Corpos), **PNJ**, **Règles**.
 
 La fiche RED commence par un en-tête (portrait, pseudo, rôle, jauges PV et Humanité, Chance, PA, eb) puis se découpe en cinq parties : État, Compétences (filtre « Entraînées / Toutes »), Équipement, Parcours, Notes. Le portrait est réduit à 240 px avant d'être enregistré dans la fiche. Le badge de synchro et le changement de profil sont dans la barre du haut.
 
@@ -264,6 +264,17 @@ Onglet joueur **Perso > Création** : un assistant en 8 étapes qui suit le livr
 8. Récapitulatif puis « Créer ma fiche » (confirmation si une fiche existe déjà).
 
 Le brouillon est synchronisé (`fia-creation-<j1|j2>`) : on peut reprendre sur un autre appareil. Données dans `creation/` (`stat-templates.js`, `lifepath.js`, `packages.js`), logique pure dans `creation/model.js` (testée dans `tests/creation.test.mjs`), interface dans `creation/wizard.js`.
+
+## Black market
+
+Onglet **Ville > Market** (joueurs et MJ) : le Night Market du livre de base (« The New Street Economy »), avec les prix officiels. Huit catégories : armes, munitions, armures, substances, électronique, survie, cyberware, mode.
+
+- Chaque quartier a son marché et ses spécialités (Kabuki à Watson, camps nomades des Badlands…). Le stock du jour est tiré au hasard mais de façon reproductible (quartier + jour), donc identique sur tous les appareils.
+- Quantités limitées par jour selon le prix (beaucoup de petits articles, un seul objet de luxe). Les achats de chaque joueur sont enregistrés sous `fia-market-buys-<j1|j2>` et décomptés du stock.
+- Acheter (deux touches) débite les eb de la fiche RED et y ajoute l'objet : arme dans les armes, implant dans le cyberware avec sa perte d'Humanité, le reste dans l'équipement.
+- Le MJ place le groupe dans un quartier (● dans la liste des joueurs), voit le journal des achats du jour, et « ☀ Nouveau jour » renouvelle les stocks de tous les quartiers (`fia-market-v1`).
+
+Catalogue dans `market/catalog.js`, logique pure dans `market/model.js` (testée dans `tests/market.test.mjs`), interface dans `market/market.js`.
 
 ## Jets
 
