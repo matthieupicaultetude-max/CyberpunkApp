@@ -206,6 +206,20 @@ Les fenêtres Merc utilisent désormais le même affichage photo que les lieux c
 
 La récupération réelle reste dépendante de l’accès au wiki et du CDN, toujours non vérifiés depuis cet environnement. Tests simulés Chromium : Afterlife, Rogue, Heavy Hearts et Electric Orgasm avec attribution, repli du bureau de Regina sans portrait de substitution, fermeture et fenêtre mobile. Compilation réussie.
 
+## Fiches de lieu — lore, illustrations et battle maps
+
+Chaque repère de la carte (lieux généraux, corporations, gangs, Merc : 72 repères) ouvre une fiche reliée à l’une des 52 entrées de `place-lore.js`. Les repères qui désignent le même endroit partagent la même fiche, par exemple l’Afterlife général, la branche Bars et la branche de Rogue.
+
+- **Illustration** : image du Cyberpunk Wiki, affichée depuis `static.wikia.nocookie.net` sans copie dans le dépôt, avec un lien vers la page du fichier. Le wiki refuse les images demandées avec le Referer d’un autre site : les balises utilisent `referrerpolicy="no-referrer"`. Il faut le réseau pour les voir. Pour les fixeurs, l’image est souvent leur portrait ; pour les corporations, leur fiche de base de données du jeu.
+- **Histoire du lieu** et **Rumeurs & secrets** : textes rédigés en français à partir des pages du wiki, consultées le 14/12/2026. Les secrets mêlent éléments du jeu et propositions de campagne, signalées comme telles.
+- **Battle map** : les cartes SVG du plateau (Afterlife, All Foods, Totentanz, docks) sont reliées automatiquement. Pour les autres lieux, le MJ peut ajouter une image depuis la fiche. Elle est réduite à 1 800 px, enregistrée en JPEG dans `fia-battlemap-<lieu>`, puis synchronisée avec la campagne. Un clic l’ouvre en plein écran, un second clic zoome.
+
+### Connaissances activées par le MJ
+
+Côté MJ, chaque bloc porte des cases J1 et J2. Par défaut, les joueurs voient l’histoire, mais ni les secrets ni la battle map. Les choix sont enregistrés dans `fia-place-knowledge-v1` et apparaissent en direct chez les joueurs, même fiche ouverte. Comme pour le glossaire, il s’agit d’un filtrage d’affichage et non d’un contrôle d’accès.
+
+Vérification : `npm test` contrôle que les 72 repères ont une fiche, que les 52 fiches sont complètes et que les battle maps sont reliées. Les 52 images répondent 200 sans Referer. Parcours Chromium : fiche MJ avec illustration chargée, cases J1/J2, J1 limité à l’histoire, secrets et battle map reçus en direct par J1 après activation, J2 inchangé, ouverture plein écran, ajout d’une battle map par le MJ, mobile 390 px sans débordement, aucune erreur JavaScript.
+
 ## Interface joueur — trois onglets
 
 La navigation principale propose désormais Personnage (accueil), Relations et Carte. L’accueil affiche un cadre de personnage avec portrait, prénom, nom, surnom, classe, indicateurs PV/fonds et aperçu des trois premières relations. Le bouton « Modifier le dossier » ouvre l’édition de l’identité et l’import d’un portrait PNG/JPG/WebP de 1 Mo maximum ; le portrait reste sur le navigateur et peut être retiré.
