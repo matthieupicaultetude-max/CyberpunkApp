@@ -42,3 +42,51 @@
   .bt-stage { height: calc(100vh - var(--sh-top, 52px) - 64px - 190px); border-radius: 0; margin: 0 -2px; }
   .bt-bar button, .bt-file { padding: 7px 10px; font-size: 12px; }
 }
+
+/* Fiche rapide et attaque */
+.bt-panel { display: grid; gap: 10px; }
+.bt-card { display: grid; gap: 10px; width: 100%; }
+.bt-card-head { display: flex; align-items: center; gap: 10px; }
+.bt-card-head strong { display: block; font-size: 16px; color: #fff; }
+.bt-card-head small { display: block; color: #9a9a94; font-size: 12px; }
+.bt-face { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid; border-radius: 50%; overflow: hidden; background: #111; font: 800 15px ui-monospace, monospace; }
+.bt-face img { width: 100%; height: 100%; object-fit: cover; }
+.bt-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.bt-stats span { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid #262626; border-radius: 8px; background: #121212; font: 700 13px ui-monospace, monospace; color: #fff; }
+.bt-stats small { display: block; font: 9px ui-monospace, monospace; color: #77776f; text-transform: uppercase; }
+.bt-stats i { height: 4px; border-radius: 2px; background: #222; overflow: hidden; }
+.bt-stats em { display: block; height: 100%; background: var(--accent, #c8ff3d); }
+.bt-stats .light em { background: #ffd23d; }
+.bt-stats .serious em, .bt-stats .mortal em { background: #ff4d6d; }
+.bt-hpctl, .bt-modes, .bt-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bt-hpctl button, .bt-modes button { padding: 6px 10px; border: 1px solid #333; border-radius: 8px; background: #151515; color: #ddd; font-size: 12px; }
+.bt-modes .is-on { border-color: var(--accent, #c8ff3d); color: var(--accent, #c8ff3d); }
+.bt-weapons { display: flex; gap: 6px; flex-wrap: wrap; }
+.bt-weapons button { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid #333; border-radius: 10px; background: #141414; color: #eee; }
+.bt-weapons button b { font-size: 13px; }
+.bt-weapons button small { display: block; font: 11px ui-monospace, monospace; color: #9a9a94; }
+.bt-weapons .is-on { border-color: var(--accent, #c8ff3d); background: #161b0a; }
+.bt-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid #222; }
+.bt-edit select { margin: 0; padding: 7px 9px; border: 1px solid #333; border-radius: 8px; background: #0b0b0b; color: #eee; font: 13px system-ui, sans-serif; max-width: 220px; }
+.bt-edit > button:not(.bt-danger) { padding: 7px 12px; border: 1px solid #333; border-radius: 999px; background: #151515; color: #ddd; font-size: 12px; }
+.bt-edit .is-on { border-color: #ffd23d; color: #ffd23d; }
+.bt-attack { display: grid; gap: 8px; width: 100%; }
+.bt-attack > span, .bt-attack small { color: #9a9a94; font-size: 12px; }
+.bt-attack small { display: block; }
+.bt-vs { font-size: 15px; color: #ccc; }
+.bt-odds { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 13px; color: #bdbdb7; }
+.bt-odds b { font: 800 16px ui-monospace, monospace; color: #fff; }
+.bt-warn { margin: 0; color: #ff8090; font-size: 13px; }
+.bt-fire { padding: 10px 16px; border: 0; border-radius: 10px; background: var(--accent, #c8ff3d); color: #000; font-weight: 800; }
+.bt-link { border: 0; background: none; color: #9a9a94; text-decoration: underline; padding: 8px 4px; font-size: 13px; }
+.bt-result { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid #333; background: #121212; }
+.bt-result strong { font-size: 18px; }
+.bt-result.ok strong { color: var(--accent, #c8ff3d); }
+.bt-result.ko strong { color: #ff4d6d; }
+.bt-result span { font: 12px/1.5 ui-monospace, monospace; color: #bdbdb7; }
+.bt-apply { justify-self: start; padding: 8px 14px; border: 1px solid #ff4d6d; border-radius: 8px; background: #2a0f15; color: #ff8090; font-weight: 700; }
+.bt-aim text { fill: #fff; font: 800 1em ui-monospace, monospace; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 0.3em; pointer-events: none; }
+.bt-aim.on text { fill: var(--accent, #c8ff3d); }
+.bt-aim.no text { fill: #ff8090; }
+@media (max-width: 760px) { .bt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .bt:has(.bt-panel) .bt-stage { height: 46vh; min-height: 260px; } }

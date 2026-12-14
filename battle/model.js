@@ -1,6 +1,7 @@
 // Modèle pur de la battlemap : quadrillage, jetons, distances (règles RED : 1 case = 2 m, diagonale = 1 case).
 // La carte et les jetons du MJ sont sous fia-table-map-v1 ; chaque joueur écrit sa position sous
 // fia-table-pos-<joueur> : deux appareils qui bougent en même temps ne s'écrasent pas.
+import { normalizeProfile } from './combat.js';
 
 export const MAP_KEY = 'fia-table-map-v1';
 export const posKey = player => `fia-table-pos-${player}`;
@@ -37,6 +38,8 @@ export function normalizeMap(input) {
     row: int(t?.row, 0, g.rows - 1, 0),
     hidden: !!t?.hidden,
     kind: t?.kind === 'marker' ? 'marker' : 'npc',
+    ...(t?.kind === 'marker' ? {} : { profile: normalizeProfile(t?.profile) }),
+    ...(/^data:image\/(jpeg|png|webp);base64,/.test(t?.portrait || '') && t.portrait.length < 150000 ? { portrait: t.portrait } : {}),
   }));
   return map;
 }
