@@ -3,6 +3,7 @@ import './table.css';
 import { loadSheet, sheetKey } from '../red-sheet.js';
 import { normalizeSheet } from '../red-rules.js';
 import { LOG_KEY, readLog } from '../roll-assistant.js';
+import { ROLL_MS, addFx, blastFx, dieHtml, firstSeen, fxSvg, reveal, screenShake, shakeStyle, shotFx, spinDice } from './fx.js';
 import { weaponKind } from '../roll-model.js';
 import {
   NPC_PRESETS, attackPreview, quickAttack, attackSummary, blastPreview, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
@@ -67,7 +68,7 @@ function tokenSvg(map, t, selected, turn, stance, conds = []) {
     t.kind === 'marker'
       ? `<rect x="${-r * 0.8}" y="${-r * 0.8}" width="${r * 1.6}" height="${r * 1.6}" rx="${r * 0.2}" transform="rotate(45)" fill="#0b0b0bd0" stroke="${t.color}" stroke-width="${r * 0.14}"/>`
       : `<circle r="${r}" fill="#0b0b0be0" stroke="${t.color}" stroke-width="${r * 0.16}"/>`;
-  return `<g class="bt-token ${selected ? 'sel' : ''} ${t.hidden ? 'hid' : ''}" data-token="${esc(t.id)}" transform="translate(${x} ${y})" style="color:${t.color}">
+  return `<g class="bt-token ${selected ? 'sel' : ''} ${t.hidden ? 'hid' : ''}" data-token="${esc(t.id)}" transform="translate(${x} ${y})" style="color:${t.color}"><g class="bt-tk" style="${t.fighter ? shakeStyle(t.id) : ''}">
     ${turn ? `<circle class="bt-turn" r="${r * 1.38}" fill="none" stroke-width="${r * 0.12}"/>` : ''}
     ${selected ? `<circle r="${r * 1.22}" fill="none" stroke="#fff" stroke-width="${r * 0.08}" stroke-dasharray="${r * 0.3} ${r * 0.2}"/>` : ''}
     ${shape}${face}
@@ -75,7 +76,7 @@ function tokenSvg(map, t, selected, turn, stance, conds = []) {
     ${stance ? `<g class="bt-stance ${stance.kind}" transform="translate(${r * 0.82} ${-r * 0.82})"><circle r="${r * 0.44}"/><text y="${r * 0.17}" font-size="${r * 0.48}">${stance.kind === 'cover' ? '🛡' : '🎯'}</text></g>` : ''}
     ${conds.length ? `<g class="bt-conds" transform="translate(${-r * 0.86} ${-r * 0.86})">${conds.map((k, i) => `<g transform="translate(0 ${i * r * 0.96})"><circle r="${r * 0.46}"/><text y="${r * 0.18}" font-size="${r * 0.52}">${CONDITIONS[k].icon}</text></g>`).join('')}</g>` : ''}
     ${t.label ? `<text class="bt-name" y="${r * 1.75}" font-size="${r * 0.5}">${esc(t.label)}</text>` : ''}
-  </g>`;
+  </g></g>`;
 }
 
 function hpBar(f, r) {
@@ -245,6 +246,7 @@ function boardSvg(map, tokens, selectedId, turnId, init) {
       <g data-bt-under>${selected && !(selected.fighter && hasCondition(init, selected.id, 'asleep')) ? zonesSvg(map, selected, ui.attack) : ''}${blastSvg(map, init)}</g>
       <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId, init.active ? init.stances[t.id] : null, t.fighter ? conditionsOf(init, t.id) : [])).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
+      <g data-bt-fx>${fxSvg(cellSize(map))}</g>
       <g data-bt-over></g>
     </g>
   </svg>`;
@@ -326,9 +328,9 @@ function attackCard(tokens) {
   const res = !r
     ? ''
     : r.cover
-      ? `<div class="bt-result ${r.res.hit ? 'ok' : 'ko'}"><strong>${r.res.hit ? (r.cover.immune ? 'Sans effet' : r.cover.destroyed ? 'Décor détruit' : `Décor · −${r.cover.damage} PV`) : 'Raté'}</strong><span>${esc(r.sum.text)}</span>
+      ? `${dieHtml(r.res.roll.first, r.at || 0)}<div class="bt-result ${r.res.hit ? 'ok' : 'ko'} ${reveal(r.at || 0).cls}" style="${reveal(r.at || 0).style}"><strong>${r.res.hit ? (r.cover.immune ? 'Sans effet' : r.cover.destroyed ? 'Décor détruit' : `Décor · −${r.cover.damage} PV`) : 'Raté'}</strong><span>${esc(r.sum.text)}</span>
         ${r.res.hit && !r.cover.immune && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer au décor</button>' : r.applied ? '<small>Dégâts appliqués au décor.</small>' : ''}</div>`
-      : `<div class="bt-result ${r.res.hit ? 'ok' : 'ko'}"><strong>${r.res.hit ? 'Touché' : 'Raté'}${r.res.hit ? ` · ${r.res.hpLoss} PV` : ''}</strong><span>${esc(r.sum.text)}</span>
+      : `${dieHtml(r.res.roll.first, r.at || 0)}<div class="bt-result ${r.res.hit ? 'ok' : 'ko'} ${reveal(r.at || 0).cls}" style="${reveal(r.at || 0).style}"><strong>${r.res.hit ? 'Touché' : 'Raté'}${r.res.hit ? ` · ${r.res.hpLoss} PV` : ''}</strong><span>${esc(r.sum.text)}</span>
       ${r.res.hit && r.res.hpLoss && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer les dégâts</button>' : r.applied ? '<small>Dégâts appliqués.</small>' : ''}</div>`;
   return `<div class="bt-attack">${head}
     <span>${esc(weapon.name)} · ${esc(p.mode === 'autofire' ? '2d6 × marge' : weapon.damage)} · ${where}</span>${modes}
@@ -452,7 +454,8 @@ function blastResult(tokens, r) {
   const covers = r.blast.coverHits.length ? `<li>Décors : ${r.blast.coverHits.map(h => `${h.before} → ${h.after} PV${h.after ? '' : ' (détruit)'}`).join(', ')}</li>` : '';
   const states = GRENADE_CONDITIONS[r.blast.grenade] || [];
   const anything = r.blast.results.some(x => x.hpLoss || x.burning || (x.failed && states.length)) || r.blast.coverHits.length || r.blast.smoke;
-  return `<div class="bt-result ${r.hit ? 'ok' : 'ko'}"><strong>${r.hit ? 'Dans le mille' : 'Raté : l’explosif dévie'}${r.blast.damage ? ` · ${r.blast.damage} dégâts` : ''}</strong>
+  const rv = reveal(r.at || 0);
+  return `${dieHtml(r.die ?? '?', r.at || 0)}<div class="bt-result ${r.hit ? 'ok' : 'ko'} ${rv.cls}" style="${rv.style}"><strong>${r.hit ? 'Dans le mille' : 'Raté : l’explosif dévie'}${r.blast.damage ? ` · ${r.blast.damage} dégâts` : ''}</strong>
     <span>${esc(r.text)}</span><ul class="bt-holds">${lines || '<li>Personne dans la zone.</li>'}${covers}${r.blast.smoke ? '<li>🌫 Zone enfumée pendant 1 minute.</li>' : ''}</ul>
     ${anything && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer</button>' : r.applied ? '<small>Appliqué.</small>' : ''}</div>`;
 }
@@ -667,6 +670,51 @@ export function bindBattle(scope = document) {
     if (!ui.view || ui.view.key !== map.image.slice(-32) + map.w) fit();
     else applyView();
     placeBubble();
+    refreshFx(map);
+  };
+
+  /* ---------- Animations ---------- */
+  const fxId = () => `${profile}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const cellPos = c => cellCenter(loadMap(), c);
+  let fxTimer = 0;
+  /** Redessine seulement le calque des effets, les secousses et les dés (sans rendu complet). */
+  const refreshFx = (map = loadMap()) => {
+    const layer = root.querySelector('[data-bt-fx]');
+    if (layer) layer.innerHTML = fxSvg(cellSize(map));
+    for (const tk of root.querySelectorAll('[data-token]')) {
+      const inner = tk.querySelector('.bt-tk');
+      if (inner) inner.style.cssText = shakeStyle(tk.dataset.token);
+    }
+    const svg = root.querySelector('[data-bt-svg]');
+    if (svg) svg.style.animation = screenShake();
+    spinDice(root);
+  };
+  /** Joue des effets ; vibre sur l'appareil du personnage touché (et léger retour pour le tireur). */
+  const play = (list, e) => {
+    if (e?.id) firstSeen(e.id);
+    const end = addFx(list);
+    refreshFx();
+    const now = Date.now();
+    for (const f of list) {
+      if (f.type === 'impact' && f.dmg > 0 && f.target === profile) setTimeout(() => navigator.vibrate?.([90, 40, 140]), Math.max(0, f.t0 - now));
+      if ((f.type === 'tracer' || f.type === 'slash' || f.type === 'arc') && e?.mine) setTimeout(() => navigator.vibrate?.(25), Math.max(0, f.t0 - now));
+    }
+    clearTimeout(fxTimer);
+    fxTimer = setTimeout(function again() {
+      refreshFx();
+      if (Date.now() < end) fxTimer = setTimeout(again, 250);
+    }, Math.max(50, end - Date.now() + 30));
+  };
+  /** Effets venus d'un autre appareil (journal synchronisé). */
+  const playRemote = () => {
+    const now = Date.now();
+    for (const entry of readLog().slice(0, 5)) {
+      const e = entry?.fx;
+      if (!e || now - (entry.at || 0) > 8000 || !firstSeen(e.id)) continue;
+      const map = loadMap();
+      const pos = c => cellCenter(map, c);
+      play(e.kind === 'blast' ? blastFx(pos, e, 0) : shotFx(pos, e, 0), e);
+    }
   };
   const setInfo = text => {
     const { info } = els();
@@ -767,7 +815,9 @@ export function bindBattle(scope = document) {
       const res = resolveAttack(preview, target.fighter);
       const sum = attackSummary(preview, res);
       items.push({ holder: h.label, target: moverId, targetLabel: target.label, weapon: preview.weapon.name, res, sum, applied: false });
-      log = [{ who: h.label, label: `🎯 Ligne tenue : ${preview.weapon.name} → ${target.label}`, detail: sum.text, outcome: sum.outcome, at: Date.now() }, ...log];
+      const fx = { id: fxId(), kind: 'shot', melee: !preview.kind?.ranged, hit: res.hit, from: { col: h.col, row: h.row }, to: { col: tr.cell.col, row: tr.cell.row }, target: target.id, dmg: res.hpLoss || 0, text: !res.hit ? 'Raté' : res.hpLoss ? `−${res.hpLoss}` : 'Armure' };
+      play(shotFx(cellPos, fx, 0), fx);
+      log = [{ who: h.label, label: `🎯 Ligne tenue : ${preview.weapon.name} → ${target.label}`, detail: sum.text, outcome: sum.outcome, at: Date.now(), fx }, ...log];
     }
     saveInit(st);
     localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(0, 40)));
@@ -799,7 +849,17 @@ export function bindBattle(scope = document) {
     blast.center = center;
     blast.grenade = grenade.id;
     const text = `${preview.base} + d10 (${roll}${extra ? (extra > 0 ? ' +' : ' ') + extra : ''}) = ${total} contre DD ${preview.dv}${hit ? '' : ' · dévie'}`;
-    ui.attack = { ...a, result: { hit, text, blast, applied: false } };
+    const at = Date.now();
+    ui.attack = { ...a, result: { hit, text, blast, applied: false, at, die: roll } };
+    const fx = {
+      id: fxId(), kind: 'blast', from: { col: from.col, row: from.row }, to: { col: center.col, row: center.row }, smoke: !!blast.smoke, damage: blast.damage || 0,
+      hits: blast.results.map(x => {
+        const t = targets.find(y => y.id === x.id);
+        const text = x.dodged ? 'Esquive' : x.covered ? '🧱' : x.hpLoss ? `−${x.hpLoss}` : x.failed ? (GRENADE_CONDITIONS[blast.grenade] || []).map(k => CONDITIONS[k].icon).join('') || '✗' : x.check ? 'Résiste' : '0';
+        return { id: x.id, cell: { col: t.col, row: t.row }, text, dmg: x.hpLoss || 0, effect: !!x.failed };
+      }),
+    };
+    play(blastFx(cellPos, fx, ROLL_MS), { ...fx, mine: true });
     if (preview.weapon.slot !== undefined && PLAYERS.includes(from.id)) {
       // Une grenade de moins sur la fiche du joueur.
       const sheet = loadSheet(from.id);
@@ -808,7 +868,7 @@ export function bindBattle(scope = document) {
       localStorage.setItem(sheetKey(from.id), JSON.stringify(normalizeSheet(sheet)));
     }
     const names = blast.results.filter(x => x.hpLoss).map(x => `${targets.find(t => t.id === x.id)?.label} −${x.hpLoss}`).join(', ');
-    const log = [{ who: from.label, label: `🧨 ${preview.weapon.name} (${grenade.name})`, detail: `${text}${blast.damage ? ` · ${blast.damage} dégâts` : ''}${names ? ` · ${names}` : ''}`, outcome: hit ? 'réussite' : 'échec', at: Date.now() }, ...readLog()].slice(0, 40);
+    const log = [{ who: from.label, label: `🧨 ${preview.weapon.name} (${grenade.name})`, detail: `${text}${blast.damage ? ` · ${blast.damage} dégâts` : ''}${names ? ` · ${names}` : ''}`, outcome: hit ? 'réussite' : 'échec', at, fx }, ...readLog()].slice(0, 40);
     localStorage.setItem(LOG_KEY, JSON.stringify(log));
     render();
   };
@@ -848,8 +908,16 @@ export function bindBattle(scope = document) {
       res = resolveAttack(preview, target.fighter);
       sum = attackSummary(preview, res);
     }
-    ui.attack = { ...ui.attack, result: { res, sum, applied: false, cover } };
-    const log = [{ who: from.label, label: `${preview.weapon.name} → ${target.label}${block ? ' (à couvert)' : ''}`, detail: sum.text, outcome: sum.outcome, at: Date.now() }, ...readLog()].slice(0, 40);
+    const at = Date.now();
+    ui.attack = { ...ui.attack, result: { res, sum, applied: false, cover, at } };
+    const fx = {
+      id: fxId(), kind: 'shot', melee: !preview.kind?.ranged, hit: res.hit,
+      from: { col: from.col, row: from.row }, to: block ? { col: block.col, row: block.row } : { col: target.col, row: target.row },
+      target: block ? '' : target.id, dmg: block ? 0 : res.hpLoss || 0,
+      text: !res.hit ? (preview.opposed ? 'Esquive' : 'Raté') : block ? (cover.immune ? '🧱' : `🧱 −${cover.damage}`) : res.hpLoss ? `−${res.hpLoss}` : 'Armure',
+    };
+    play(shotFx(cellPos, fx, ROLL_MS), { ...fx, mine: true });
+    const log = [{ who: from.label, label: `${preview.weapon.name} → ${target.label}${block ? ' (à couvert)' : ''}`, detail: sum.text, outcome: sum.outcome, at, fx }, ...readLog()].slice(0, 40);
     localStorage.setItem(LOG_KEY, JSON.stringify(log));
     render();
   };
@@ -1466,6 +1534,7 @@ export function bindBattle(scope = document) {
   const onStorage = event => {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
     if (gesture) return;
+    if (event.key === LOG_KEY) playRemote();
     if (event.key === MAP_KEY || event.key === INIT_KEY || event.key?.startsWith('fia-table-pos-') || event.key?.startsWith('fia-red-sheet-')) render();
   };
   window.addEventListener('storage', onStorage);
