@@ -100,7 +100,8 @@
 .bt-bubble .bt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* Timeline : ordre du tour */
-.bt-tl { position: absolute; z-index: 2; left: 10px; right: 56px; top: 10px; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.bt-top { position: absolute; z-index: 2; left: 10px; right: 56px; top: 10px; display: grid; gap: 6px; justify-items: start; pointer-events: none; }
+.bt-tl { display: flex; align-items: center; gap: 6px; max-width: 100%; }
 .bt-tl-list { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; pointer-events: auto; }
 .bt-tl-list::-webkit-scrollbar { display: none; }
 .bt-tl-tools { flex: none; display: flex; gap: 6px; pointer-events: auto; }
@@ -137,3 +138,25 @@
 .bt-cover-note { margin: 0; padding: 8px 10px; border-left: 3px solid #6fd3e8; border-radius: 6px; background: #0f1a1d; color: #bfe9f2; font-size: 12px; }
 .bt-face-cover { font-size: 20px; }
 .bt-bubble select { margin: 0; padding: 7px 9px; border: 1px solid #333; border-radius: 8px; background: #0b0b0b; color: #eee; font: 13px system-ui, sans-serif; }
+
+/* Mode combat */
+.bt-tl-chip em { font-style: normal; font-size: 12px; margin-left: -2px; }
+.bt-hud { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #333; border-radius: 12px; background: #0b0b0bf0; font-size: 12px; pointer-events: auto; max-width: 100%; }
+.bt-hud-who { color: #bdbdb7; padding: 0 4px; }
+.bt-hud-who b { color: var(--c, #fff); }
+.bt-pip { padding: 4px 8px; border-radius: 999px; border: 1px solid #333; font: 700 12px ui-monospace, monospace; color: #fff; }
+.bt-pip.on { border-color: #3ddc84; color: #3ddc84; }
+.bt-pip.off { color: #66665f; }
+.bt-hud-btn { padding: 6px 10px; border: 1px solid #3a3a3a; border-radius: 999px; background: #151515; color: #ddd; font-size: 12px; }
+.bt-hud-btn.go { border-color: var(--accent, #c8ff3d); color: var(--accent, #c8ff3d); font-weight: 700; }
+.bt-hud-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.bt-hud-q { color: #9a9a94; }
+.bt-hud-hold { display: inline-flex; gap: 4px; align-items: center; }
+.bt-hud select { margin: 0; padding: 5px 6px; border: 1px solid #333; border-radius: 8px; background: #0b0b0b; color: #eee; font: 12px system-ui, sans-serif; max-width: 140px; }
+.bt-stance circle { fill: #0b0b0b; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.bt-stance.cover circle { stroke: #6fd3e8; }
+.bt-stance.hold circle { stroke: #ff9f3d; }
+.bt-stance text { text-anchor: middle; font-family: system-ui, sans-serif; pointer-events: none; }
+.bt-holds { margin: 0; padding-left: 18px; color: #ddd; font-size: 13px; }
+.bt-locked { padding: 9px 12px; border: 1px dashed #444; border-radius: 10px; color: #77776f; font-size: 13px; }
+@media (max-width: 760px) { .bt-hud { gap: 4px; padding: 5px 6px; font-size: 11px; } .bt-pip { padding: 3px 6px; font-size: 11px; } .bt-hud-btn { padding: 5px 8px; font-size: 11px; } }

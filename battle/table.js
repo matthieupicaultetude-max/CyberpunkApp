@@ -5,9 +5,10 @@ import { normalizeSheet } from '../red-rules.js';
 import { LOG_KEY, readLog } from '../roll-assistant.js';
 import { weaponKind } from '../roll-model.js';
 import {
-  NPC_PRESETS, attackPreview, attackSummary, dvColor, fromProfile, fromSheet, movePace, moveZones, nextTurn, normalizeInit, normalizeProfile,
-  presetById, rangeRings, resolveAttack, rollInitiative,
+  NPC_PRESETS, attackPreview, attackSummary, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
+  presetById, rangeRings, resolveAttack,
 } from './combat.js';
+import { currentId as turnOf, endTurn, holdTriggers, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
 import { loadNPCs } from '../npc-ui.js';
 import { COVER_TYPES, blockingCover, coverAt, coverType, damageCover, intact } from './cover.js';
 import {
@@ -26,12 +27,12 @@ const read = key => {
 const loadMap = () => normalizeMap(read(MAP_KEY));
 const saveMap = map => localStorage.setItem(MAP_KEY, JSON.stringify(map));
 const INIT_KEY = 'fia-table-init-v1';
-const loadInit = () => normalizeInit(read(INIT_KEY));
-const saveInit = init => localStorage.setItem(INIT_KEY, JSON.stringify(normalizeInit(init)));
+const loadInit = () => normalizeCombat(read(INIT_KEY));
+const saveInit = init => localStorage.setItem(INIT_KEY, JSON.stringify(normalizeCombat(init)));
 const loadPositions = map => Object.fromEntries(PLAYERS.map(p => [p, normalizePos(read(posKey(p)), map)]));
 
 // État d'affichage propre à l'appareil (zoom, sélection, outil).
-const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '' };
+const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '', ending: false, pending: null, reaction: null, flash: '' };
 
 // Affichage des décors : réglage propre à l'appareil (clé hors synchro).
 const COVER_VIEW_KEY = 'bt-cover-view';
@@ -52,7 +53,7 @@ function allTokens(map, positions, profile) {
 
 const canMove = (profile, token) => profile === 'mj' || token.player === profile;
 
-function tokenSvg(map, t, selected, turn) {
+function tokenSvg(map, t, selected, turn, stance) {
   const cell = cellSize(map);
   const { x, y } = cellCenter(map, t);
   const r = cell * 0.42;
@@ -69,6 +70,7 @@ function tokenSvg(map, t, selected, turn) {
     ${selected ? `<circle r="${r * 1.22}" fill="none" stroke="#fff" stroke-width="${r * 0.08}" stroke-dasharray="${r * 0.3} ${r * 0.2}"/>` : ''}
     ${shape}${face}
     ${t.fighter ? hpBar(t.fighter, r) : ''}
+    ${stance ? `<g class="bt-stance ${stance.kind}" transform="translate(${r * 0.82} ${-r * 0.82})"><circle r="${r * 0.44}"/><text y="${r * 0.17}" font-size="${r * 0.48}">${stance.kind === 'cover' ? '🛡' : '🎯'}</text></g>` : ''}
     ${t.label ? `<text class="bt-name" y="${r * 1.75}" font-size="${r * 0.5}">${esc(t.label)}</text>` : ''}
   </g>`;
 }
@@ -133,8 +135,9 @@ function zonesSvg(map, token, attack) {
       rings.push({ ...r, color, text: r.melee ? 'Mêlée' : `DD ${r.dv}` });
     }
   } else if (token.move) {
-    const z = moveZones(token.move);
-    rings.push({ min: 1, max: z.walk, color: '#3ddc84', text: 'Marche' }, { min: z.walk + 1, max: z.run, color: '#ffd23d', text: 'Course' });
+    const z = token.zone || moveZones(token.move);
+    if (z.walk > 0) rings.push({ min: 1, max: z.walk, color: '#3ddc84', text: 'Marche' });
+    if (z.run > z.walk) rings.push({ min: z.walk + 1, max: z.run, color: '#ffd23d', text: 'Course' });
   }
   if (!rings.length) return '';
   return `<g class="bt-zones" clip-path="url(#bt-gridclip)">${rings.map(r => `<path d="${ringPath(map, token, r.min, r.max)}" fill-rule="evenodd" style="fill:${r.color};stroke:${r.color}"/>`).join('')}</g>
@@ -169,9 +172,17 @@ function rulerSvg(map, from, to) {
     <text x="${b.x}" y="${b.y - cell * 0.6}" font-size="${cell * 0.42}">${distanceLabel(from, to)}</text></g>`;
 }
 
-function boardSvg(map, tokens, selectedId, turnId) {
+/** En combat, les zones du personnage actif montrent ce qu'il lui reste : marche = reste, course = reste + MOVE si l'action est libre. */
+function combatZone(init, token) {
+  if (!token || !init.active || init.turn?.id !== token.id) return null;
+  return { walk: init.turn.moveLeft, run: init.turn.moveLeft + (init.turn.action ? token.move : 0) };
+}
+
+function boardSvg(map, tokens, selectedId, turnId, init) {
   const g = grid(map);
-  const selected = tokens.find(t => t.id === (ui.attack?.from || selectedId));
+  const sel = tokens.find(t => t.id === (ui.attack?.from || selectedId));
+  const zone = combatZone(init, sel);
+  const selected = sel && zone ? { ...sel, zone } : sel;
   return `<svg class="bt-svg" data-bt-svg>
     <defs><pattern id="bt-grid" x="${map.offX}" y="${map.offY}" width="${g.cell}" height="${g.cell}" patternUnits="userSpaceOnUse">
       <path d="M ${g.cell} 0 L 0 0 0 ${g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.32" stroke-width="${Math.max(1, g.cell * 0.025)}"/>
@@ -182,7 +193,7 @@ function boardSvg(map, tokens, selectedId, turnId) {
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="${Math.max(1, g.cell * 0.03)}" pointer-events="none"/>
       <g data-bt-cover>${coverShown() ? coverSvg(map) : ''}</g>
       <g data-bt-under>${zonesSvg(map, selected, ui.attack)}</g>
-      <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId)).join('')}</g>
+      <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId, init.active ? init.stances[t.id] : null)).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
       <g data-bt-over></g>
     </g>
@@ -226,6 +237,14 @@ function palette() {
   return `<div class="bt-palette">${COVER_TYPES.map(chip).join('')}<button type="button" class="bt-chip erase ${ui.brush === 'erase' ? 'is-on' : ''}" data-bt-brush="erase"><i></i><b>Gomme</b></button></div>`;
 }
 
+/** En combat : on attaque pendant son tour, une fois (l'action). Hors combat : simulation libre. */
+function fireLocked(from) {
+  const st = loadInit();
+  if (!st.active || !st.order.some(e => e.id === from.id)) return '';
+  if (turnOf(st) !== from.id) return 'Pas son tour';
+  return st.turn?.action ? '' : 'Action utilisée';
+}
+
 function attackCard(tokens) {
   const a = ui.attack;
   const from = tokens.find(t => t.id === a.from);
@@ -256,7 +275,7 @@ function attackCard(tokens) {
     <span>${esc(weapon.name)} · ${esc(p.mode === 'autofire' ? '2d6 × marge' : weapon.damage)} · ${where}</span>${modes}
     ${shield}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
     ${res}
-    <div class="bt-actions"><button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Attaquer'}</button><button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
+    <div class="bt-actions">${fireLocked(from) ? `<span class="bt-locked">${esc(fireLocked(from))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Attaquer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
   </div>`;
 }
 
@@ -318,10 +337,38 @@ function coverCard(profile, c) {
   </div>`;
 }
 
+/** Déplacement qui traverse une ligne tenue : confirmation avant le tir. */
+function crossCard(tokens) {
+  const p = ui.pending;
+  const mover = tokens.find(t => t.id === p.id);
+  const list = p.triggers
+    .map(tr => {
+      const h = tokens.find(t => t.id === tr.holder);
+      return h ? `<li><b style="color:${h.color}">${esc(h.label)}</b> · ${esc(h.fighter.weapons[tr.weapon]?.name || '')} · ${tr.cells * 2} m</li>` : '<li>Un ennemi caché</li>';
+    })
+    .join('');
+  return `<div class="bt-attack"><p class="bt-warn">⚠ ${esc(mover?.label || 'Ce personnage')} traverse une ligne tenue :</p><ul class="bt-holds">${list}</ul>
+    <small>Si tu continues, le tir se déclenche aussitôt.</small>
+    <div class="bt-actions"><button type="button" class="bt-fire" data-bt-cross-go>Continuer</button><button type="button" class="bt-link" data-bt-cross-cancel>Annuler</button></div></div>`;
+}
+
+function reactionCard() {
+  return `<div class="bt-attack">${ui.reaction.items
+    .map((it, i) => `<div class="bt-result ${it.res.hit ? 'ok' : 'ko'}"><strong>🎯 ${esc(it.holder)} → ${esc(it.targetLabel)} : ${it.res.hit ? `Touché · ${it.res.hpLoss} PV` : 'Raté'}</strong><span>${esc(it.weapon)} · ${esc(it.sum.text)}</span>
+      ${it.res.hit && it.res.hpLoss && !it.applied ? `<button type="button" class="bt-apply" data-bt-react-apply="${i}">Appliquer les dégâts</button>` : it.applied ? '<small>Dégâts appliqués.</small>' : ''}</div>`)
+    .join('')}<button type="button" class="bt-link" data-bt-react-close>Fermer</button></div>`;
+}
+
 function bubble(profile, map, tokens) {
   let body = '';
   let title = '';
-  if (ui.attack && tokens.some(t => t.id === ui.attack.from)) {
+  if (ui.pending) {
+    body = crossCard(tokens);
+    title = 'Ligne tenue';
+  } else if (ui.reaction) {
+    body = reactionCard();
+    title = 'Tir en réaction';
+  } else if (ui.attack && tokens.some(t => t.id === ui.attack.from)) {
     body = attackCard(tokens);
     title = 'Attaque';
   } else {
@@ -345,26 +392,52 @@ function bubble(profile, map, tokens) {
 }
 
 /** Ordre du tour : initiative REF + 1d10, personnage actif en surbrillance. */
+/** Ordre du tour (mode combat) : initiative REF + 1d10, personnage actif en surbrillance. */
 function timeline(profile, init, tokens) {
   const byId = Object.fromEntries(tokens.map(t => [t.id, t]));
-  const currentId = init.order[init.current]?.id;
-  const entries = init.order.filter(e => byId[e.id]);
+  const cur = turnOf(init);
   const mj = profile === 'mj';
-  if (!entries.length && !mj) return '';
+  const entries = init.active ? init.order.filter(e => byId[e.id]) : [];
+  if (!init.active && !mj) return '';
   const chips = entries
     .map(e => {
       const t = byId[e.id];
       const face = t.portrait ? `<img src="${t.portrait}" alt="">` : esc(initials(t.label));
-      return `<button type="button" class="bt-tl-chip ${e.id === currentId ? 'on' : ''} ${t.fighter?.wound.level === 'mortal' ? 'down' : ''}" data-bt-turn="${esc(e.id)}" style="--c:${t.color}" title="${esc(t.label)}"><i>${face}</i><b>${e.init}</b></button>`;
+      const st = init.stances[e.id];
+      return `<button type="button" class="bt-tl-chip ${e.id === cur ? 'on' : ''} ${t.fighter?.wound.level === 'mortal' ? 'down' : ''}" data-bt-turn="${esc(e.id)}" style="--c:${t.color}" title="${esc(t.label)}"><i>${face}</i><b>${e.init}</b>${st ? `<em>${st.kind === 'cover' ? '🛡' : '🎯'}</em>` : ''}</button>`;
     })
     .join('');
-  const mine = !mj && currentId === profile;
   const tools = mj
-    ? `<button type="button" class="bt-tl-btn" data-bt-init title="Lancer l'initiative (REF + 1d10)">⚡${entries.length ? '' : ' Initiative'}</button>${entries.length ? '<button type="button" class="bt-tl-btn go" data-bt-next>▶ Suivant</button><button type="button" class="bt-tl-btn" data-bt-init-clear aria-label="Vider l\'ordre du tour">✕</button>' : ''}`
-    : mine
-      ? '<button type="button" class="bt-tl-btn go" data-bt-next>Fin de mon tour</button>'
-      : '';
-  return `<div class="bt-tl" data-bt-tl><div class="bt-tl-list">${entries.length ? `<span class="bt-tl-round">R${init.round}</span>` : ''}${chips}</div>${tools ? `<div class="bt-tl-tools">${tools}</div>` : ''}</div>`;
+    ? init.active
+      ? '<button type="button" class="bt-tl-btn" data-bt-combat-end>■ Fin du combat</button>'
+      : '<button type="button" class="bt-tl-btn go" data-bt-combat title="Initiative pour tous les personnages posés, puis premier tour">⚔ Combat</button>'
+    : '';
+  return `<div class="bt-top" data-bt-tl><div class="bt-tl"><div class="bt-tl-list">${entries.length ? `<span class="bt-tl-round">R${init.round}</span>` : ''}${chips}</div>${tools ? `<div class="bt-tl-tools">${tools}</div>` : ''}</div>${hud(profile, init, byId)}</div>`;
+}
+
+/** Tour en cours : action et déplacement restants, courir, fin du tour avec posture. */
+function hud(profile, init, byId) {
+  if (!init.active || !init.turn) return '';
+  const t = byId[init.turn.id];
+  const mine = profile === 'mj' || init.turn.id === profile;
+  const who = t ? `<span class="bt-hud-who" style="--c:${t.color}">Tour de <b>${esc(t.label)}</b></span>` : '<span class="bt-hud-who">Tour d’un PNJ</span>';
+  const { action, moveLeft } = init.turn;
+  const pips = `<span class="bt-pip ${action ? 'on' : 'off'}">🎯 Action ${action}/1</span><span class="bt-pip ${moveLeft ? 'on' : 'off'}">👣 ${moveLeft} case${moveLeft > 1 ? 's' : ''} · ${moveLeft * 2} m</span>`;
+  if (!mine || !t) return `<div class="bt-hud">${who}${pips}</div>`;
+  if (ui.ending) {
+    const weapons = t.fighter.weapons.map((w, i) => `<option value="${i}">${esc(w.name)}</option>`).join('');
+    return `<div class="bt-hud ending">${who}
+      <span class="bt-hud-q">Fin du tour :</span>
+      <button type="button" class="bt-hud-btn" data-bt-end="cover">🛡 À couvert</button>
+      <span class="bt-hud-hold"><button type="button" class="bt-hud-btn" data-bt-end="hold" ${action ? '' : 'disabled title="Il faut garder son action pour tenir une ligne"'}>🎯 Tenir une ligne</button>${action && t.fighter.weapons.length > 1 ? `<select data-bt-hold-weapon aria-label="Arme">${weapons}</select>` : ''}</span>
+      <button type="button" class="bt-hud-btn" data-bt-end="none">Rien</button>
+      <button type="button" class="bt-link" data-bt-end-cancel>Annuler</button>
+    </div>`;
+  }
+  return `<div class="bt-hud">${who}${pips}
+    ${action && t.fighter ? `<button type="button" class="bt-hud-btn" data-bt-run title="Utiliser l'action pour un second mouvement">🏃 Courir +${t.fighter.move}</button>` : ''}
+    <button type="button" class="bt-hud-btn go" data-bt-end-open>Fin du tour</button>
+  </div>`;
 }
 
 function hint(profile, map, positions) {
@@ -382,12 +455,13 @@ function tableHtml(profile) {
   const positions = loadPositions(map);
   const tokens = allTokens(map, positions, profile);
   if (ui.selected && !tokens.some(t => t.id === ui.selected)) ui.selected = '';
-  const h = hint(profile, map, positions);
+  const h = ui.flash || hint(profile, map, positions);
+  ui.flash = '';
   const init = loadInit();
-  const turnId = init.order[init.current]?.id;
+  const turnId = init.active ? turnOf(init) : '';
   return `${toolbar(profile, map, positions)}
   <div class="bt-stage" data-bt-stage>
-    ${boardSvg(map, tokens, ui.selected, turnId)}
+    ${boardSvg(map, tokens, ui.selected, turnId, init)}
     ${timeline(profile, init, tokens)}
     <div class="bt-zoom"><button type="button" data-bt-zoom="1.25" aria-label="Zoomer">+</button><button type="button" data-bt-zoom="0.8" aria-label="Dézoomer">−</button><button type="button" data-bt-fit aria-label="Toute la carte">⤢</button></div>
     <div class="bt-info" data-bt-info ${h ? '' : 'hidden'}>${esc(h)}</div>
@@ -516,6 +590,69 @@ export function bindBattle(scope = document) {
     render();
   };
 
+  /* ---------- Mode combat ---------- */
+  const combatFighters = () => {
+    const map = loadMap();
+    return Object.fromEntries(allTokens(map, loadPositions(map), 'mj').filter(t => t.fighter).map(t => [t.id, { id: t.id, ref: t.fighter.ref, move: t.fighter.move, hp: t.fighter.hp }]));
+  };
+  const canPlay = st => st.active && (profile === 'mj' || turnOf(st) === profile);
+  /** Déplacement : en combat, seulement pendant son tour et dans la limite du mouvement restant. Renvoie un message, '' si fait. */
+  const tryMove = (token, to, confirmed = false) => {
+    const map = loadMap();
+    const positions = loadPositions(map);
+    if (occupied(map, positions, to, token.id)) return 'Case occupée.';
+    let st = loadInit();
+    const inCombat = st.active && !!token.fighter && st.order.some(e => e.id === token.id);
+    const current = inCombat && turnOf(st) === token.id;
+    const cells = distance(token, to).cells;
+    if (inCombat && !current && profile !== 'mj') return 'Ce n’est pas son tour.';
+    if (current) {
+      if (cells > st.turn.moveLeft) return `Déplacement restant : ${st.turn.moveLeft} case${st.turn.moveLeft > 1 ? 's' : ''}${st.turn.action ? ' (🏃 Courir pour aller plus loin)' : ''}.`;
+      if (!confirmed) {
+        const triggers = holdTriggers(st, allTokens(map, positions, 'mj'), token, to, map.cover);
+        if (triggers.length) {
+          ui.pending = { id: token.id, to, triggers };
+          ui.attack = null;
+          return 'pending';
+        }
+      }
+    }
+    if (!moveToken(token.id, to)) return 'Case occupée.';
+    if (current) {
+      st = spendMove(st, cells).state;
+      saveInit(st);
+    }
+    return '';
+  };
+  /** Les ennemis qui tenaient la ligne tirent (leur action est consommée). */
+  const resolveHolds = (moverId, triggers) => {
+    const map = loadMap();
+    const tokens = allTokens(map, loadPositions(map), 'mj');
+    const target = tokens.find(t => t.id === moverId);
+    if (!target) return;
+    const st = loadInit();
+    const items = [];
+    let log = readLog();
+    for (const tr of triggers) {
+      const h = tokens.find(t => t.id === tr.holder);
+      if (!h) continue;
+      delete st.stances[h.id];
+      const preview = attackPreview(h.fighter, tr.weapon, target.fighter, tr.cells, 'single');
+      if (!preview.ok) continue;
+      const res = resolveAttack(preview, target.fighter);
+      const sum = attackSummary(preview, res);
+      items.push({ holder: h.label, target: moverId, targetLabel: target.label, weapon: preview.weapon.name, res, sum, applied: false });
+      log = [{ who: h.label, label: `🎯 Ligne tenue : ${preview.weapon.name} → ${target.label}`, detail: sum.text, outcome: sum.outcome, at: Date.now() }, ...log];
+    }
+    saveInit(st);
+    localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(0, 40)));
+    ui.reaction = items.length ? { items } : null;
+  };
+  const afterMove = (msg, label) => {
+    if (msg && msg !== 'pending') ui.flash = msg;
+    else if (!msg && label) ui.flash = label;
+  };
+
   const fire = () => {
     const map = loadMap();
     const tokens = allTokens(map, loadPositions(map), profile);
@@ -524,6 +661,11 @@ export function bindBattle(scope = document) {
     if (!from || !target) return;
     const preview = attackPreview(from.fighter, ui.attack.weapon, target.fighter, distance(from, target).cells, ui.attack.mode);
     if (!preview.ok) return;
+    const st = loadInit();
+    if (st.active && st.order.some(e => e.id === from.id)) {
+      if (turnOf(st) !== from.id || !st.turn?.action) return render();
+      saveInit(spendAction(st).state);
+    }
     const block = !preview.opposed && blockingCover(map.cover, from, target);
     let res;
     let sum;
@@ -549,17 +691,7 @@ export function bindBattle(scope = document) {
     localStorage.setItem(LOG_KEY, JSON.stringify(log));
     render();
   };
-  const applyDamage = () => {
-    const { res, cover } = ui.attack.result;
-    if (cover) {
-      const map = loadMap();
-      const c = map.cover.find(x => x.id === cover.id);
-      if (c) c.hp = cover.after;
-      saveMap(map);
-      ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
-      return render();
-    }
-    const id = ui.attack.target;
+  const applyTo = (id, res) => {
     if (PLAYERS.includes(id)) {
       const sheet = loadSheet(id);
       sheet.hp -= res.hpLoss;
@@ -573,6 +705,18 @@ export function bindBattle(scope = document) {
       t.profile.spBody = Math.max(0, t.profile.spBody - res.ablate);
       saveMap(map);
     }
+  };
+  const applyDamage = () => {
+    const { res, cover } = ui.attack.result;
+    if (cover) {
+      const map = loadMap();
+      const c = map.cover.find(x => x.id === cover.id);
+      if (c) c.hp = cover.after;
+      saveMap(map);
+      ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
+      return render();
+    }
+    applyTo(ui.attack.target, res);
     ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
     render();
   };
@@ -761,7 +905,7 @@ export function bindBattle(scope = document) {
       gesture.to = cell;
       const c = cellCenter(map, cell);
       root.querySelector(`[data-token="${CSS.escape(gesture.token.id)}"]`)?.setAttribute('transform', `translate(${c.x} ${c.y})`);
-      under.innerHTML = zonesSvg(map, { ...gesture.token, ...gesture.from }, null);
+      under.innerHTML = zonesSvg(map, { ...gesture.token, ...gesture.from, zone: combatZone(loadInit(), gesture.token) }, null);
       over.innerHTML = rulerSvg(map, gesture.from, cell);
       const d = distance(gesture.from, cell);
       setInfo(`${distanceLabel(gesture.from, cell)}${gesture.token.move ? ` · ${movePace(d.cells, gesture.token.move)}` : ''}`);
@@ -810,7 +954,7 @@ export function bindBattle(scope = document) {
     }
     if (g.type === 'drag') {
       if (g.moved) {
-        if (!moveToken(g.token.id, g.to)) setInfo('Case occupée.');
+        afterMove(tryMove(g.token, g.to), '');
         ui.selected = g.token.id;
       } else ui.selected = ui.selected === g.token.id ? '' : g.token.id;
       ui.cover = '';
@@ -845,10 +989,8 @@ export function bindBattle(scope = document) {
       }
       const sel = ui.selected && tokenById(ui.selected);
       if (sel && canMove(profile, sel)) {
-        if (!moveToken(sel.id, g.cell)) return setInfo('Case occupée.');
-        const d = distanceLabel(sel, g.cell);
-        render();
-        return setInfo(`${sel.label || 'Jeton'} : ${d}`);
+        afterMove(tryMove(sel, g.cell), `${sel.label || 'Jeton'} : ${distanceLabel(sel, g.cell)}`);
+        return render();
       }
       if (ui.selected || ui.cover) {
         ui.selected = '';
@@ -899,6 +1041,8 @@ export function bindBattle(scope = document) {
       });
     }
     if ('btClose' in ds) {
+      ui.pending = null;
+      ui.reaction = null;
       ui.cover = '';
       ui.selected = '';
       ui.attack = null;
@@ -910,25 +1054,77 @@ export function bindBattle(scope = document) {
       ui.cover = '';
       return render();
     }
-    if ('btInit' in ds) {
-      const map = loadMap();
-      const fighters = allTokens(map, loadPositions(map), profile).filter(t => t.fighter).map(t => ({ id: t.id, ref: t.fighter.ref }));
-      saveInit({ round: 1, current: 0, order: rollInitiative(fighters) });
+    if ('btCombat' in ds) {
+      const fighters = Object.values(combatFighters());
+      if (!fighters.length) {
+        ui.flash = 'Posez d’abord des personnages sur la carte.';
+        return render();
+      }
+      const st = startCombat(fighters);
+      saveInit(st);
+      Object.assign(ui, { ending: false, pending: null, reaction: null, attack: null, decor: false, cover: '', selected: turnOf(st) });
       return render();
     }
-    if ('btNext' in ds) {
-      const init = loadInit();
-      if (profile !== 'mj' && init.order[init.current]?.id !== profile) return;
-      const map = loadMap();
-      const alive = new Set(allTokens(map, loadPositions(map), 'mj').map(t => t.id));
-      let next = nextTurn(init);
-      for (let i = 0; i < next.order.length && !alive.has(next.order[next.current].id); i++) next = nextTurn(next);
-      saveInit(next);
-      ui.attack = null;
-      return render();
-    }
-    if ('btInitClear' in ds) {
+    if ('btCombatEnd' in ds) {
+      if (!b.classList.contains('warn')) {
+        b.classList.add('warn');
+        b.textContent = 'Terminer ? Touchez encore';
+        return;
+      }
       localStorage.removeItem(INIT_KEY);
+      Object.assign(ui, { ending: false, pending: null, reaction: null });
+      return render();
+    }
+    if ('btRun' in ds) {
+      const st = loadInit();
+      const f = combatFighters()[turnOf(st)];
+      if (!canPlay(st) || !f) return;
+      saveInit(runAction(st, f.move));
+      ui.selected = f.id;
+      return render();
+    }
+    if ('btEndOpen' in ds) {
+      ui.ending = true;
+      return render();
+    }
+    if ('btEndCancel' in ds) {
+      ui.ending = false;
+      return render();
+    }
+    if (ds.btEnd) {
+      const st = loadInit();
+      if (!canPlay(st)) return;
+      const weapon = Number(root.querySelector('[data-bt-hold-weapon]')?.value || 0);
+      const stance = ds.btEnd === 'none' ? null : { kind: ds.btEnd, weapon };
+      const next = endTurn(st, combatFighters(), stance);
+      saveInit(next);
+      const nextTok = tokenById(turnOf(next));
+      Object.assign(ui, { ending: false, attack: null, cover: '', selected: nextTok && canMove(profile, nextTok) ? nextTok.id : '' });
+      return render();
+    }
+    if ('btCrossGo' in ds && ui.pending) {
+      const p = ui.pending;
+      ui.pending = null;
+      const token = tokenById(p.id);
+      const msg = token ? tryMove(token, p.to, true) : 'Jeton introuvable.';
+      if (msg) ui.flash = msg;
+      else resolveHolds(p.id, p.triggers);
+      return render();
+    }
+    if ('btCrossCancel' in ds) {
+      ui.pending = null;
+      return render();
+    }
+    if (ds.btReactApply !== undefined && ui.reaction) {
+      const it = ui.reaction.items[Number(ds.btReactApply)];
+      if (it && !it.applied) {
+        applyTo(it.target, it.res);
+        it.applied = true;
+      }
+      return render();
+    }
+    if ('btReactClose' in ds) {
+      ui.reaction = null;
       return render();
     }
     if (ds.btTool) {
@@ -1047,7 +1243,11 @@ export function bindBattle(scope = document) {
     applyView();
   });
 
-  const onResize = () => root.isConnected && fit();
+  const onResize = () => {
+    if (!root.isConnected) return;
+    fit();
+    placeBubble();
+  };
   window.addEventListener('resize', onResize);
   const onStorage = event => {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
