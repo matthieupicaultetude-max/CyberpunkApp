@@ -169,3 +169,11 @@
 .bt-pip.fire { border-color: #ff6b3d; color: #ff9f3d; }
 .bt-attack select { margin: 0; padding: 6px 8px; border: 1px solid #333; border-radius: 8px; background: #0b0b0b; color: #eee; font: 13px system-ui, sans-serif; justify-self: start; }
 .bt-modes { flex-wrap: wrap; }
+
+/* États (aveuglé, assourdi, inconscient) */
+.bt-conds circle { fill: #0b0b0b; stroke: #b48cff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.bt-conds text { text-anchor: middle; font-family: system-ui, sans-serif; pointer-events: none; }
+.bt-conds-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.bt-cond { display: inline-flex; flex-direction: column; padding: 4px 8px; border: 1px solid #b48cff80; border-radius: 8px; background: #b48cff1a; font-size: 13px; }
+.bt-cond small { opacity: 0.7; font-size: 11px; }
+.bt-condctl button.is-on { border-color: #b48cff; background: #b48cff33; }

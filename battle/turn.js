@@ -18,7 +18,7 @@ export function normalizeCombat(input) {
   const base = normalizeInit(input);
   const ids = new Set(base.order.map(e => e.id));
   const t = input?.turn;
-  const turn = t && typeof t.id === 'string' ? { id: t.id.slice(0, 20), moveLeft: int(t.moveLeft, 0, 99, 0), action: int(t.action, 0, 1, 1), ran: !!t.ran } : null;
+  const turn = t && typeof t.id === 'string' ? { id: t.id.slice(0, 20), moveLeft: int(t.moveLeft, 0, 99, 0), action: int(t.action, 0, 1, 1), ran: !!t.ran, ...(t.slowed ? { slowed: true } : {}) } : null;
   const stances = {};
   for (const [id, s] of Object.entries(input?.stances || {})) {
     if (!ids.has(id) || !STANCES.includes(s?.kind)) continue;
@@ -26,8 +26,60 @@ export function normalizeCombat(input) {
   }
   const flags = src => Object.fromEntries(Object.keys(src || {}).filter(id => ids.has(id)).map(id => [id, true]));
   const smoke = (Array.isArray(input?.smoke) ? input.smoke : []).slice(0, 20).map(z => ({ col: int(z?.col, -5, 200, 0), row: int(z?.row, -5, 200, 0), until: int(z?.until, 1, 999, 1) }));
-  return { ...base, active: !!input?.active && base.order.length > 0, turn, stances, boosted: flags(input?.boosted), burning: flags(input?.burning), smoke };
+  // États (aussi hors combat) : { id: { blind|deaf|asleep: round de fin (0 = jusqu'à ce que le MJ le retire) } }.
+  const conditions = {};
+  for (const [id, c] of Object.entries(input?.conditions || {}).slice(0, 60)) {
+    if (!/^[\w-]{1,20}$/.test(id) || !c || typeof c !== 'object') continue;
+    const kept = Object.fromEntries(Object.keys(CONDITIONS).filter(k => c[k] !== undefined && c[k] !== null && c[k] !== false).map(k => [k, int(c[k], 0, 999, 0)]));
+    if (Object.keys(kept).length) conditions[id] = kept;
+  }
+  return { ...base, active: !!input?.active && base.order.length > 0, turn, stances, boosted: flags(input?.boosted), burning: flags(input?.burning), smoke, conditions, slowed: flags(input?.slowed) };
 }
+
+/**
+ * États des grenades (p. 344-346) et blessures critiques correspondantes (p. 187-188) :
+ * œil endommagé = −2 aux attaques à distance ; oreille endommagée = après plus de 4 m à pied dans un tour,
+ * pas d'action de mouvement au tour suivant ; somnifère = à terre et inconscient, réveillé s'il est blessé.
+ */
+export const CONDITIONS = {
+  blind: { icon: '🙈', label: 'Aveuglé', note: '−2 aux attaques à distance' },
+  deaf: { icon: '🔇', label: 'Assourdi', note: 'plus de 4 m à pied → pas de mouvement au tour suivant' },
+  asleep: { icon: '💤', label: 'Inconscient', note: 'à terre, ne peut pas agir ; se réveille s’il est blessé' },
+};
+const MINUTE = 20; // 1 minute = 20 rounds de 3 s
+
+export const hasCondition = (state, id, key) => state.conditions?.[id]?.[key] !== undefined;
+export const conditionsOf = (state, id) => Object.keys(state.conditions?.[id] || {});
+
+/** Pose un état pour 1 minute en combat (jusqu'au round + 20), sinon jusqu'à ce que le MJ le retire. */
+export function addCondition(state, id, key) {
+  if (!CONDITIONS[key]) return state;
+  const until = state.active ? state.round + MINUTE : 0;
+  return { ...state, conditions: { ...state.conditions, [id]: { ...state.conditions?.[id], [key]: until } } };
+}
+export function removeCondition(state, id, key) {
+  const mine = { ...state.conditions?.[id] };
+  delete mine[key];
+  const conditions = { ...state.conditions };
+  if (Object.keys(mine).length) conditions[id] = mine;
+  else delete conditions[id];
+  return { ...state, conditions };
+}
+/** Un personnage blessé se réveille (somnifère). */
+export const wake = (state, id) => (hasCondition(state, id, 'asleep') ? removeCondition(state, id, 'asleep') : state);
+
+/** Fin des états d'une minute ; ceux posés hors combat (0) restent. */
+function expire(state) {
+  const conditions = {};
+  for (const [id, c] of Object.entries(state.conditions || {})) {
+    const kept = Object.fromEntries(Object.entries(c).filter(([, until]) => !until || until >= state.round));
+    if (Object.keys(kept).length) conditions[id] = kept;
+  }
+  return { ...state, conditions };
+}
+
+/** Peut agir (ni hors combat, ni inconscient). */
+export const canAct = (state, id) => !hasCondition(state, id, 'asleep');
 
 export const currentId = state => state.order[state.current]?.id || '';
 
@@ -37,15 +89,23 @@ export function startTurn(state, fighters) {
   const f = fighters[id];
   const stances = { ...state.stances };
   delete stances[id];
-  return { ...state, stances, turn: id ? { id, moveLeft: f?.move || 0, action: 1, ran: false } : null };
+  // Oreille endommagée : il a fait plus de 4 m à pied au tour précédent, pas de mouvement ce tour-ci.
+  const slowed = { ...state.slowed };
+  const noMove = !!slowed[id];
+  delete slowed[id];
+  return { ...state, stances, slowed, turn: id ? { id, moveLeft: noMove ? 0 : f?.move || 0, action: 1, ran: false, ...(noMove ? { slowed: true } : {}) } : null };
 }
 
 /** Lance le combat : initiative REF + 1d10 pour tous les personnages, premier tour. */
-export function startCombat(fighterList, random = Math.random) {
+export function startCombat(fighterList, random = Math.random, conditions = {}) {
   const fighters = Object.fromEntries(fighterList.map(f => [f.id, f]));
   // Kerenzikov : +2 à l'initiative (bonus déjà compté dans initBonus).
   const order = rollInitiative(fighterList.map(f => ({ id: f.id, ref: f.ref + (f.initBonus || 0) })), random);
-  return startTurn(normalizeCombat({ active: true, round: 1, current: 0, order, stances: {} }), fighters);
+  // Les états posés avant le combat durent encore 1 minute.
+  const kept = Object.fromEntries(Object.entries(conditions).map(([id, c]) => [id, Object.fromEntries(Object.keys(c).map(k => [k, 1 + MINUTE]))]));
+  const state = normalizeCombat({ active: true, round: 1, current: 0, order, stances: {}, conditions: kept });
+  const first = startTurn(state, fighters);
+  return canAct(first, currentId(first)) ? first : endTurn(state, fighters);
 }
 
 /** Fin du tour avec une posture (« cover », « hold » + arme, ou rien), puis personnage suivant encore debout. */
@@ -54,11 +114,18 @@ export function endTurn(state, fighters, stance = null) {
   const stances = { ...state.stances };
   if (stance?.kind === 'cover') stances[id] = { kind: 'cover' };
   if (stance?.kind === 'hold' && state.turn?.action) stances[id] = { kind: 'hold', weapon: stance.weapon || 0 };
-  let next = nextTurn({ ...state, stances });
+  const slowed = { ...state.slowed };
+  const f0 = fighters[id];
+  if (state.turn && f0 && hasCondition(state, id, 'deaf')) {
+    const walked = (state.turn.slowed ? 0 : f0.move || 0) + (state.turn.ran ? f0.move || 0 : 0) - state.turn.moveLeft;
+    if (walked > 2) slowed[id] = true; // plus de 4 m (2 cases)
+  }
+  let next = expire(nextTurn({ ...state, stances, slowed }));
   for (let i = 0; i < next.order.length; i++) {
-    const f = fighters[currentId(next)];
-    if (f && f.hp > 0) break;
-    next = nextTurn(next);
+    const nid = currentId(next);
+    const f = fighters[nid];
+    if (f && f.hp > 0 && canAct(next, nid)) break;
+    next = expire(nextTurn(next));
   }
   // La fumée dure une minute (20 rounds de 3 s).
   next = { ...next, smoke: (next.smoke || []).filter(z => z.until >= next.round) };
@@ -111,7 +178,7 @@ export function holdTriggers(state, tokens, mover, to, cover) {
   const out = [];
   for (const h of tokens) {
     const s = state.stances[h.id];
-    if (s?.kind !== 'hold' || h.id === mover.id || !h.fighter || h.fighter.hp <= 0 || team(h) === team(mover)) continue;
+    if (s?.kind !== 'hold' || h.id === mover.id || !h.fighter || h.fighter.hp <= 0 || !canAct(state, h.id) || team(h) === team(mover)) continue;
     if (!h.fighter.weapons[s.weapon]) continue;
     for (const cell of path) {
       const cells = distance(h, cell).cells;

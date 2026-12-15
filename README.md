@@ -291,6 +291,7 @@ Onglet **Table > Battlemap** : un plateau de jeu numérique partagé, dans l'esp
   - Lunette de visée : +1 aux tirs visés. Éditeur de douleur : annule le malus de blessure grave.
   - Les PNJ du livre ont leurs bases d'Athlétisme, de Résistance et de Cybertech, le Kerenzikov de l'officier et la lunette de l'Outrider.
 - **Tirs visés** (p. 170) : tête (dégâts qui passent l'armure de tête × 2), objet tenu (la cible le lâche) ou jambe (jambe cassée), avec −8. Impossible en tir automatique.
+- **États** (p. 187-188, 344-346). Une flashbang ratée rend aveuglé 🙈 et assourdi 🔇, une lacrymogène aveuglé, une somnifère inconscient 💤. Une icône s'affiche sur le jeton et l'état sur sa fiche rapide ; le MJ peut aussi les poser ou les retirer à la main. Aveuglé : −2 aux attaques à distance. Assourdi : après plus de 4 m à pied dans un tour, pas de mouvement au tour suivant. Inconscient : ne peut ni agir ni bouger, son tour est passé, il se réveille s'il est blessé. En combat, un état dure 1 minute (20 rounds) ; « Fin du combat » les efface.
 - **Mode combat** (livre p. 168-169). Une fois les jetons et les PNJ posés, le MJ touche « ⚔ Combat ». L'initiative est lancée pour tous (REF + 1d10) et l'ordre du tour s'affiche en haut, avec le round et le personnage actif. Le MJ termine le combat avec « ■ Fin du combat ».
   - Pendant son tour, on voit son action restante (1) et son déplacement restant (MOVE cases). Les zones marche / course suivent ce qui reste.
   - « 🏃 Courir » utilise l'action pour un second mouvement. Attaquer utilise l'action.
