@@ -14,6 +14,7 @@ export const BUILTIN_SCENES = [
     text: 'Une ancienne morgue reconvertie en bar de légende. Néons verts, basses sourdes, mercs au comptoir et fixeurs dans les alcôves. Claire sert un verre au nom d’un mort. Qui cherchez-vous ce soir ?',
     video: 'pw3USRpEAqc', // The Afterlife | Cyberpunk 2077 | Cinematic Gameplay (Precord Gaming) : balade jusqu'au bar
     videoStart: 0,
+    videoDuration: 418, // 6:58
     music: 'DkT0GPki6Fg', // Cyberpunk 2077 Ambience & Music | Afterlife (Minstrel Chief), 1 h
     musicStart: 0,
   },
@@ -75,6 +76,7 @@ export function normalizeScene(s) {
     text: clip(s?.text, 600),
     video,
     videoStart: secs(s?.videoStart ?? youtubeStart(s?.video)),
+    videoDuration: secs(s?.videoDuration),
     music,
     musicStart: secs(s?.musicStart ?? youtubeStart(s?.music)),
   };
@@ -99,17 +101,39 @@ export function addScene(list, input, now = Date.now()) {
 
 export const allScenes = custom => [...BUILTIN_SCENES, ...normalizeCustom(custom)];
 
-/** Scène en cours : { id, at } ou null. */
+/** Scène en cours : { id, at, seek? } ; seek = { f (fraction 0-1 de la vidéo), n (horodatage de la demande) }. */
 export function normalizeLive(v) {
   if (!v || typeof v !== 'object' || typeof v.id !== 'string' || !v.id) return null;
-  return { id: clip(v.id, 24), at: Number.isFinite(Number(v.at)) ? Number(v.at) : 0 };
+  const live = { id: clip(v.id, 24), at: Number.isFinite(Number(v.at)) ? Number(v.at) : 0 };
+  const f = Number(v.seek?.f);
+  if (Number.isFinite(f) && f >= 0 && f < 1) live.seek = { f, n: Number(v.seek.n) || 0 };
+  return live;
+}
+
+/**
+ * Moments à prévisualiser. YouTube fournit, pour toute vidéo, l'image de couverture et trois images
+ * tirées à environ 1/4, 1/2 et 3/4 de la durée (hq1, hq2, hq3).
+ */
+export const MOMENTS = [
+  { f: 0, img: 'hqdefault', label: 'Début' },
+  { f: 0.25, img: 'hq1', label: '1/4' },
+  { f: 0.5, img: 'hq2', label: 'Milieu' },
+  { f: 0.75, img: 'hq3', label: '3/4' },
+];
+export const momentThumb = (id, m) => (ID_RE.test(String(id)) ? `https://i.ytimg.com/vi/${id}/${m.img}.jpg` : '');
+
+/** Durée lisible : 418 → « 6:58 ». */
+export function clock(t) {
+  const s = Math.max(0, Math.round(Number(t) || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 }
 
 /**
  * Adresse d'intégration YouTube. `mute` pour la vidéo de fond (lecture auto toujours permise),
  * `loop` relance en boucle (YouTube exige playlist=<id> pour boucler une seule vidéo).
  */
-export function embedSrc(id, { start = 0, mute = false, controls = false } = {}) {
+export function embedSrc(id, { start = 0, mute = false, controls = false, origin = '' } = {}) {
   if (!ID_RE.test(String(id))) return '';
   const p = new URLSearchParams({
     autoplay: '1',
@@ -122,7 +146,9 @@ export function embedSrc(id, { start = 0, mute = false, controls = false } = {})
     iv_load_policy: '3',
     disablekb: '1',
     modestbranding: '1',
+    enablejsapi: '1', // pour sauter à un moment précis (seekTo par postMessage)
   });
+  if (origin) p.set('origin', origin);
   if (start > 0) p.set('start', String(secs(start)));
   return `https://www.youtube.com/embed/${id}?${p}`;
 }

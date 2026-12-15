@@ -97,3 +97,10 @@
   .amb.is-mini { width: 180px; right: 8px; }
   .amb.is-mini .amb-bg { height: 100px; }
 }
+
+/* Aperçus de moments de la vidéo */
+.amb-moments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 10px; }
+.amb-moment { position: relative; padding: 0; border: 1px solid var(--sh-line, #262626); border-radius: 4px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; cursor: pointer; }
+.amb-moment:hover { border-color: var(--accent, #c8ff3d); }
+.amb-moment img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.amb-moment span { position: absolute; right: 2px; bottom: 2px; background: #000c; color: #f1f1ee; font: 600 10px/1 system-ui, sans-serif; padding: 2px 4px; border-radius: 3px; }
