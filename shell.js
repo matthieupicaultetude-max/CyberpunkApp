@@ -12,7 +12,7 @@ export const NAV = {
   mj: [
     { id: 'table', icon: '⚄', label: 'Table', tabs: [['rolls', 'Jets'], ['battlemap', 'Battlemap'], ['sheets', 'Fiches']] },
     { id: 'ville', icon: '⌖', label: 'Ville', tabs: [['plateau', 'Lieux'], ['map', 'Carte'], ['market', 'Market'], ['glossary', 'Corpos']] },
-    { id: 'pnj', icon: '☰', label: 'PNJ', tabs: [['npcs', 'PNJ']] },
+    { id: 'pnj', icon: '☰', label: 'PNJ', tabs: [['bestiary', 'Bestiaire'], ['npcs', 'Contacts']] },
     { id: 'regles', icon: '§', label: 'Règles', tabs: [['rules', 'Règles']] },
   ],
 };

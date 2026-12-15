@@ -13,6 +13,9 @@ import { CONDITIONS, addCondition, addSmoke, boost, canAct, canAttack, spendAtta
 import { AIMS, GRENADES, blastCells, grenadeById, inBlast, resolveBlast, scatter } from './gear.js';
 import { lineCells } from './cover.js';
 import { loadNPCs } from '../npc-ui.js';
+import { CATEGORIES, ENCOUNTERS, countFor, encounterById, encounterRoster } from '../bestiary/data.js';
+import { addToMap } from '../bestiary/deploy.js';
+import { onPortraitReady, portraitUrl } from '../bestiary/portrait.js';
 import { COVER_TYPES, blockingCover, coverAt, coverType, damageCover, intact } from './cover.js';
 import {
   MAP_KEY, PLAYERS, PLAYER_COLORS, TOKEN_COLORS, cellAt, cellCenter, cellSize, distance, distanceLabel, freeCellNear, grid,
@@ -35,7 +38,7 @@ const saveInit = init => localStorage.setItem(INIT_KEY, JSON.stringify(normalize
 const loadPositions = map => Object.fromEntries(PLAYERS.map(p => [p, normalizePos(read(posKey(p)), map)]));
 
 // État d'affichage propre à l'appareil (zoom, sélection, outil).
-const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '', ending: false, pending: null, reaction: null, flash: '' };
+const ui = { encounter: false, encId: ENCOUNTERS[0].id, encPlayers: 2, encHidden: true, view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '', ending: false, pending: null, reaction: null, flash: '' };
 
 // Affichage des décors : réglage propre à l'appareil (clé hors synchro).
 const COVER_VIEW_KEY = 'bt-cover-view';
@@ -50,7 +53,11 @@ function playerTokens(positions) {
 }
 
 function allTokens(map, positions, profile) {
-  const npcs = visibleTokens(map, profile).map(t => (t.kind === 'npc' ? { ...t, move: presetById(t.profile.preset).move, fighter: fromProfile(t) } : { ...t }));
+  const npcs = visibleTokens(map, profile).map(t => {
+    if (t.kind !== 'npc') return { ...t };
+    const preset = presetById(t.profile.preset);
+    return { ...t, portrait: t.portrait || portraitUrl(preset.image), move: preset.move, fighter: fromProfile(t) };
+  });
   return [...npcs, ...playerTokens(positions)];
 }
 
@@ -266,6 +273,7 @@ function toolbar(profile, map, positions) {
   return `<div class="bt-bar">
     <label class="bt-file">🗺 Carte<input type="file" accept="image/*" data-bt-upload hidden></label>
     <button type="button" data-bt-add="npc">+ PNJ</button>
+    <button type="button" class="${ui.encounter ? 'is-on' : ''}" data-bt-encounter title="Déployer une rencontre du bestiaire">⚔ Rencontre</button>
     <button type="button" data-bt-add="marker">+ Repère</button>
     <button type="button" class="${ui.decor ? 'is-on' : ''}" data-bt-decor title="Poser et modifier les décors">🧱 Poser</button>
     ${measure}
@@ -280,7 +288,23 @@ function toolbar(profile, map, positions) {
       <button type="button" class="bt-danger" data-bt-clear>Retirer la carte et les jetons</button>
     </div>`
       : ''
-  }${ui.decor ? palette() : ''}`;
+  }${ui.encounter ? encounterPanel() : ''}${ui.decor ? palette() : ''}`;
+}
+
+/** Rencontres du bestiaire : choix, nombre de joueurs, déploiement au centre de la vue. */
+function encounterPanel() {
+  const e = encounterById(ui.encId) || ENCOUNTERS[0];
+  const groups = [...new Set(ENCOUNTERS.map(x => x.when))];
+  const opts = groups.map(g => `<optgroup label="${esc(g)}">${ENCOUNTERS.filter(x => x.when === g).map(x => `<option value="${x.id}" ${x.id === e.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('');
+  const roster = encounterRoster(e, ui.encPlayers);
+  const names = e.members.map(m => `${countFor(m.n, ui.encPlayers)} × ${esc(presetById(m.id).name)}`).join(' · ');
+  return `<div class="bt-grid-set bt-enc">
+    <select data-bt-enc aria-label="Rencontre">${opts}</select>
+    <small>${esc(e.text)}<br>${names}</small>
+    <label>Joueurs <span class="bt-step"><button type="button" data-bt-enc-players="-1">−</button><b>${ui.encPlayers}</b><button type="button" data-bt-enc-players="1">+</button></span></label>
+    <label class="bt-enc-hide"><input type="checkbox" data-bt-enc-hidden ${ui.encHidden ? 'checked' : ''}> Cachés aux joueurs</label>
+    <button type="button" class="bt-apply" data-bt-enc-go>Déployer ${roster.length} PNJ</button>
+  </div>`;
 }
 
 /** Palette des couvertures du livre : glisser sur la carte, ou toucher puis peindre. */
@@ -389,7 +413,7 @@ function npcEditor(t) {
   const libName = n => n.nickname || [n.firstName, n.lastName].filter(Boolean).join(' ') || 'PNJ';
   return `<div class="bt-edit">
     <input data-bt-label value="${esc(t.label)}" maxlength="24" placeholder="${t.kind === 'marker' ? 'Repère' : 'Nom du PNJ'}" aria-label="Nom du jeton">
-    ${t.kind === 'npc' ? `<select data-bt-preset aria-label="Profil de combat">${NPC_PRESETS.map(p => `<option value="${p.id}" ${p.id === t.profile.preset ? 'selected' : ''}>${esc(p.name)} (${p.tier})</option>`).join('')}</select>` : ''}
+    ${t.kind === 'npc' ? `<select data-bt-preset aria-label="Profil de combat">${CATEGORIES.map(c => `<optgroup label="${esc(c.label)}">${NPC_PRESETS.filter(p => p.cat === c.id).map(p => `<option value="${p.id}" ${p.id === t.profile.preset ? 'selected' : ''}>${esc(p.name)} (${p.tier})</option>`).join('')}</optgroup>`).join('')}</select>` : ''}
     ${t.kind === 'npc' && library.length ? `<select data-bt-library aria-label="PNJ de la bibliothèque"><option value="">Bibliothèque PNJ…</option>${library.map(n => `<option value="${esc(n.id)}">${esc(libName(n))}</option>`).join('')}</select>` : ''}
     <div class="bt-colors">${TOKEN_COLORS.map(c => `<button type="button" data-bt-color="${c}" style="background:${c}" class="${c === t.color ? 'is-on' : ''}" aria-label="Couleur"></button>`).join('')}</div>
     <button type="button" data-bt-hide class="${t.hidden ? 'is-on' : ''}">${t.hidden ? '🙈 Caché' : '👁 Visible'}</button>
@@ -1421,6 +1445,24 @@ export function bindBattle(scope = document) {
       saveMap(normalizeMap(map));
       return render();
     }
+    if ('btEncounter' in ds) {
+      ui.encounter = !ui.encounter;
+      return render();
+    }
+    if (ds.btEncPlayers) {
+      ui.encPlayers = Math.min(8, Math.max(1, ui.encPlayers + Number(ds.btEncPlayers)));
+      return render();
+    }
+    if ('btEncGo' in ds) {
+      const map = loadMap();
+      const r = els().svg.getBoundingClientRect();
+      const c = toWorld(r.left + r.width / 2, r.top + r.height / 2);
+      const res = addToMap(map, loadPositions(map), encounterRoster(encounterById(ui.encId), ui.encPlayers), { hidden: ui.encHidden, center: cellAt(map, c.x, c.y) });
+      saveMap(res.map);
+      ui.encounter = false;
+      ui.flash = res.added.length ? `${res.added.length} PNJ déployés${ui.encHidden ? ' (cachés : 👁 pour les révéler)' : ''}.${res.skipped ? ` ${res.skipped} en trop : 60 jetons maximum.` : ''}` : 'Plateau plein : 60 jetons maximum.';
+      return render();
+    }
     if (ds.btAdd) {
       const map = loadMap();
       const r = els().svg.getBoundingClientRect();
@@ -1492,6 +1534,14 @@ export function bindBattle(scope = document) {
       }
       return render();
     }
+    if (el.matches('[data-bt-enc]')) {
+      ui.encId = el.value;
+      return render();
+    }
+    if (el.matches('[data-bt-enc-hidden]')) {
+      ui.encHidden = el.checked;
+      return;
+    }
     if (el.matches('[data-bt-grenade]') && ui.attack) {
       ui.attack = { ...ui.attack, grenade: el.value, result: null };
       return render();
@@ -1539,7 +1589,13 @@ export function bindBattle(scope = document) {
   };
   window.addEventListener('storage', onStorage);
   requestAnimationFrame(() => (ui.view = null, render()));
+  // Illustrations du bestiaire chargées après coup : on redessine (sauf geste en cours).
+  const offPortrait = onPortraitReady(() => {
+    if (!root.isConnected) return offPortrait();
+    if (!gesture) render();
+  });
   return () => {
+    offPortrait();
     window.removeEventListener('storage', onStorage);
     window.removeEventListener('resize', onResize);
   };

@@ -4,6 +4,7 @@ import { derived } from '../red-rules.js';
 import { brawlDamage, buildCheck, parseDamage, rangeDv, weaponKind } from '../roll-model.js';
 import { rangeBands } from '../rules-data.js';
 import { aimById, cyberEffects } from './gear.js';
+import { BESTIARY } from '../bestiary/data.js';
 
 const METERS_PER_CELL = 2; // 1 case = 2 m (livre de base)
 
@@ -21,31 +22,8 @@ export function rofOf(weapon) {
 /** Attaque « rapide » : un des deux tirs d'une arme de CdT 2 (pas de tir visé, de rafale ni d'explosif). */
 export const quickAttack = (weapon, mode = 'single') => !!weapon && !weapon.explosive && rofOf(weapon) >= 2 && (mode || 'single') === 'single';
 
-// Mooks, lieutenants et mini-boss du livre de base (p. 412-415). Les bases d'attaque incluent car. + compétence.
-const w = (name, kind, damage, base, autofire) => ({ name, kind, damage, base, ...(autofire ? { autofire } : {}) });
-export const NPC_PRESETS = [
-  { id: 'boosterganger', name: 'Boosterganger', tier: 'Mook', hp: 20, sp: 4, move: 4, ref: 6, dex: 5, body: 4, evasion: 7, brawl: 9, weapons: [w('Pistolet très lourd (médiocre)', 'handgun', '4d6', 12), w('Rippers', 'melee', '2d6', 11)] },
-  { id: 'roadganger', name: 'Road Ganger', tier: 'Mook', hp: 25, sp: 4, move: 3, ref: 6, dex: 4, body: 3, evasion: 6, brawl: 6, weapons: [w('Pistolet très lourd', 'handgun', '4d6', 10), w('Arbalète', 'bow', '4d6', 10), w('Arme de mêlée légère', 'melee', '1d6', 8)] },
-  { id: 'operative', name: 'Agent de sécurité', tier: 'Mook', hp: 30, sp: 7, move: 3, ref: 7, dex: 4, body: 5, evasion: 6, brawl: 6, weapons: [w('Fusil d’assaut (médiocre)', 'assault', '5d6', 10, 10), w('Pistolet très lourd', 'handgun', '4d6', 10), w('Arme de mêlée moyenne', 'melee', '2d6', 6)] },
-  { id: 'bodyguard', name: 'Garde du corps', tier: 'Mook', hp: 35, sp: 7, move: 4, ref: 6, dex: 5, body: 6, evasion: 7, brawl: 11, weapons: [w('Fusil à pompe (médiocre)', 'shotgun', '5d6', 10), w('Pistolet très lourd', 'handgun', '4d6', 10)] },
-  { id: 'netrunner', name: 'Netrunner', tier: 'Lieutenant', hp: 30, sp: 11, move: 5, ref: 5, dex: 4, body: 3, evasion: 6, brawl: 6, weapons: [w('Pistolet très lourd', 'handgun', '4d6', 10)] },
-  { id: 'reclaimer', name: 'Chef reclaimer', tier: 'Lieutenant', hp: 40, sp: 11, move: 4, ref: 6, dex: 6, body: 6, evasion: 8, brawl: 8, weapons: [w('Fusil à pompe', 'shotgun', '5d6', 10), w('Pistolet lourd', 'handgun', '3d6', 10), w('Arme de mêlée lourde', 'melee', '3d6', 10)] },
-  { id: 'officer', name: 'Officier de sécurité', tier: 'Lieutenant', hp: 40, sp: 13, move: 4, ref: 6, dex: 4, body: 7, evasion: 8, brawl: 8, weapons: [w('Fusil d’assaut', 'assault', '5d6', 8, 10), w('Pistolet très lourd', 'handgun', '4d6', 8), w('Arme de mêlée moyenne', 'melee', '2d6', 8)] },
-  { id: 'outrider', name: 'Outrider', tier: 'Mini-boss', hp: 40, sp: 11, move: 6, ref: 8, dex: 8, body: 6, evasion: 14, brawl: 14, weapons: [w('Fusil d’assaut', 'assault', '5d6', 14, 12), w('Pistolet très lourd', 'handgun', '4d6', 14), w('Arme de mêlée légère', 'melee', '1d6', 12)] },
-];
-// Bases d'Athlétisme (lancer), de Résistance torture/drogues et de Cybertech (TECH seule si la compétence manque),
-// cyberware de combat des blocs du livre (Kerenzikov de l'officier, lunette de visée de l'Outrider).
-const EXTRA = {
-  boosterganger: { athletics: 9, resist: 4, cybertech: 2 },
-  roadganger: { athletics: 10, resist: 3, cybertech: 4 },
-  operative: { athletics: 8, resist: 5, cybertech: 2 },
-  bodyguard: { athletics: 9, resist: 8, cybertech: 2 },
-  netrunner: { athletics: 9, resist: 7, cybertech: 7 },
-  reclaimer: { athletics: 12, resist: 10, cybertech: 5 },
-  officer: { athletics: 10, resist: 10, cybertech: 4, initBonus: 2, cyber: ['Kerenzikov +2 initiative'] },
-  outrider: { athletics: 14, resist: 12, cybertech: 3, scope: true, cyber: ['Lunette +1 tir visé'] },
-};
-for (const p of NPC_PRESETS) Object.assign(p, EXTRA[p.id]);
+// Profils de PNJ : bestiaire du MJ (livre de base, DLC officiels, adaptations). Les bases d'attaque incluent car. + compétence.
+export const NPC_PRESETS = BESTIARY;
 export const presetById = id => NPC_PRESETS.find(p => p.id === id) || NPC_PRESETS[0];
 
 /** Grenade lancée à la main : DEX + Athlétisme, DD du lance-grenades, 25 m maximum (p. 177). */
@@ -63,7 +41,7 @@ export function normalizeProfile(input) {
   return {
     preset: preset.id,
     hp: int(input?.hp, -50, preset.hp, preset.hp),
-    spHead: int(input?.spHead, 0, 25, preset.sp),
+    spHead: int(input?.spHead, 0, 25, preset.sph ?? preset.sp),
     spBody: int(input?.spBody, 0, 25, preset.sp),
   };
 }
@@ -126,7 +104,8 @@ export function fromProfile(token) {
   const profile = normalizeProfile(token.profile);
   const preset = presetById(profile.preset);
   const wound = woundOf(profile.hp, preset.hp);
-  const weapons = [...preset.weapons, { name: 'Mains nues', kind: 'brawl', damage: brawlDamage(preset.body), base: preset.brawl }, thrownGrenade(preset.athletics)].map(x => ({
+  const grenade = preset.tier === 'Civil' ? [] : [thrownGrenade(preset.athletics)]; // les civils n'ont pas de grenade
+  const weapons = [...preset.weapons, { name: 'Mains nues', kind: 'brawl', damage: brawlDamage(preset.body), base: preset.brawl }, ...grenade].map(x => ({
     ...x,
     base: x.base + wound.mod,
     ...(x.autofire ? { autofire: x.autofire + wound.mod } : {}),
@@ -138,7 +117,7 @@ export function fromProfile(token) {
     hp: profile.hp, maxHp: preset.hp, spHead: profile.spHead, spBody: profile.spBody,
     move: preset.move, ref: preset.ref, evasion: preset.evasion + wound.mod, wound, weapons,
     resist: preset.resist + wound.mod, cybertech: preset.cybertech + wound.mod,
-    initBonus: preset.initBonus || 0, sandevistan: false, scope: !!preset.scope, cyber: preset.cyber || [],
+    initBonus: preset.initBonus || 0, sandevistan: !!preset.sandevistan, scope: !!preset.scope, cyber: preset.cyber || [],
   };
 }
 
