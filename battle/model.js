@@ -2,6 +2,7 @@
 // La carte et les jetons du MJ sont sous fia-table-map-v1 ; chaque joueur écrit sa position sous
 // fia-table-pos-<joueur> : deux appareils qui bougent en même temps ne s'écrasent pas.
 import { normalizeProfile } from './combat.js';
+import { normalizeCover } from './cover.js';
 
 export const MAP_KEY = 'fia-table-map-v1';
 export const posKey = player => `fia-table-pos-${player}`;
@@ -16,7 +17,7 @@ const int = (v, min, max, d) => {
 };
 
 export function emptyMap() {
-  return { image: '', w: 1600, h: 1000, cols: 24, offX: 0, offY: 0, tokens: [] };
+  return { image: '', w: 1600, h: 1000, cols: 24, offX: 0, offY: 0, tokens: [], cover: [] };
 }
 
 export function normalizeMap(input) {
@@ -41,6 +42,7 @@ export function normalizeMap(input) {
     ...(t?.kind === 'marker' ? {} : { profile: normalizeProfile(t?.profile) }),
     ...(/^data:image\/(jpeg|png|webp);base64,/.test(t?.portrait || '') && t.portrait.length < 150000 ? { portrait: t.portrait } : {}),
   }));
+  map.cover = normalizeCover(input.cover, g);
   return map;
 }
 
@@ -91,7 +93,8 @@ export function occupied(map, positions, cell, ignoreId = '') {
     ...map.tokens.map(t => ({ id: t.id, col: t.col, row: t.row })),
     ...Object.entries(positions).filter(([, p]) => p).map(([id, p]) => ({ id, ...p })),
   ];
-  return all.some(t => t.id !== ignoreId && t.col === cell.col && t.row === cell.row);
+  // Un décor intact (couverture) bloque aussi la case.
+  return all.some(t => t.id !== ignoreId && t.col === cell.col && t.row === cell.row) || (map.cover || []).some(c => c.hp > 0 && c.col === cell.col && c.row === cell.row);
 }
 
 /** Première case libre en spirale autour d'une case. */
