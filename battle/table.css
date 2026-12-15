@@ -232,3 +232,7 @@
 .bt-reveal { animation: bt-reveal 0.25s ease-out both; }
 @keyframes bt-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bt-fx, .bt-fx *, .bt-tk, .bt-die { animation: none !important; } }
+/* Rencontre du bestiaire */
+.bt-enc select { flex: 1 1 220px; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #333; border-radius: 10px; background: #0d0d0d; color: #fff; font: 14px system-ui, sans-serif; }
+.bt-enc small { flex: 1 1 100%; color: #9a9a94; font-size: 12px; line-height: 1.5; }
+.bt-enc .bt-apply { margin-left: auto; border-color: var(--accent, #c8ff3d); background: #161b0a; color: var(--accent, #c8ff3d); }
