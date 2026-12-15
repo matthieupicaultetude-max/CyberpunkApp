@@ -5,10 +5,12 @@ import { normalizeSheet } from '../red-rules.js';
 import { LOG_KEY, readLog } from '../roll-assistant.js';
 import { weaponKind } from '../roll-model.js';
 import {
-  NPC_PRESETS, attackPreview, attackSummary, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
+  NPC_PRESETS, attackPreview, attackSummary, blastPreview, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
   presetById, rangeRings, resolveAttack,
 } from './combat.js';
-import { currentId as turnOf, endTurn, holdTriggers, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
+import { addSmoke, boost, currentId as turnOf, endTurn, extinguish, holdTriggers, ignite, inSmoke, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
+import { AIMS, GRENADES, blastCells, grenadeById, inBlast, resolveBlast, scatter } from './gear.js';
+import { lineCells } from './cover.js';
 import { loadNPCs } from '../npc-ui.js';
 import { COVER_TYPES, blockingCover, coverAt, coverType, damageCover, intact } from './cover.js';
 import {
@@ -81,16 +83,43 @@ function hpBar(f, r) {
   return `<rect x="${-r}" y="${r * 1.08}" width="${r * 2}" height="${r * 0.2}" rx="${r * 0.1}" fill="#000c"/><rect x="${-r}" y="${r * 1.08}" width="${r * 2 * pct}" height="${r * 0.2}" rx="${r * 0.1}" fill="${color}"/>`;
 }
 
+/** Fumée (combat) : −4 si le tireur, la cible ou la ligne de tir est dans la fumée. */
+function smokePenalty(from, to) {
+  const st = loadInit();
+  if (!st.active || !st.smoke?.length) return 0;
+  return [from, to, ...lineCells(from, to)].some(c => inSmoke(st, c)) ? 4 : 0;
+}
+function previewFor(from, a, target) {
+  const p = attackPreview(from.fighter, a.weapon, target.fighter, distance(from, target).cells, a.mode);
+  const smoke = p.ok ? smokePenalty(from, target) : 0;
+  return smoke ? { ...p, base: p.base - smoke, smoke } : p;
+}
+function blastFor(from, a) {
+  const p = blastPreview(from.fighter, a.weapon, distance(from, a.cell).cells);
+  const smoke = p.ok ? smokePenalty(from, a.cell) : 0;
+  return smoke ? { ...p, base: p.base - smoke, smoke } : p;
+}
+
 /** Étiquettes de visée : DD (ou esquive) au-dessus de chaque cible possible. */
 function aimSvg(map, tokens) {
   const a = ui.attack;
   const from = a && tokens.find(t => t.id === a.from);
   if (!from) return '';
   const cell = cellSize(map);
+  if (from.fighter.weapons[a.weapon]?.explosive) {
+    if (!a.cell) return '';
+    return tokens
+      .filter(t => t.fighter && inBlast(a.cell, t))
+      .map(t => {
+        const { x, y } = cellCenter(map, t);
+        return `<g class="bt-aim on" transform="translate(${x} ${y - cell * 0.78})"><text font-size="${cell * 0.36}">💥</text></g>`;
+      })
+      .join('');
+  }
   return tokens
     .filter(t => t.fighter && t.id !== from.id)
     .map(t => {
-      const p = attackPreview(from.fighter, a.weapon, t.fighter, distance(from, t).cells, a.mode);
+      const p = previewFor(from, a, t);
       const { x, y } = cellCenter(map, t);
       const shield = p.ok && !p.opposed && blockingCover(map.cover, from, t) ? '🛡 ' : '';
       const text = !p.ok ? '✕' : p.opposed ? `esq. ${p.defense}` : `${shield}DD ${p.dv}`;
@@ -178,6 +207,18 @@ function combatZone(init, token) {
   return { walk: init.turn.moveLeft, run: init.turn.moveLeft + (init.turn.action ? token.move : 0) };
 }
 
+/** Zone 5 × 5 de l'explosion visée et nuages de fumée du combat. */
+function blastSvg(map, init) {
+  const cell = cellSize(map);
+  const sq = (c, cls, extra = '') => `<rect class="${cls}" x="${map.offX + c.col * cell}" y="${map.offY + c.row * cell}" width="${cell}" height="${cell}" ${extra}/>`;
+  const smoke = init.active ? (init.smoke || []).map(z => blastCells(z).map(c => sq(c, 'bt-smoke')).join('')).join('') : '';
+  const a = ui.attack;
+  const land = a?.result?.blast?.center;
+  const area = a?.cell ? blastCells(a.cell).map(c => sq(c, 'bt-blast')).join('') + sq(a.cell, 'bt-blast-center') : '';
+  const landed = land && (land.col !== a.cell?.col || land.row !== a.cell?.row) ? blastCells(land).map(c => sq(c, 'bt-blast landed')).join('') : '';
+  return `<g class="bt-blasts" clip-path="url(#bt-gridclip)">${smoke}${area}${landed}</g>`;
+}
+
 function boardSvg(map, tokens, selectedId, turnId, init) {
   const g = grid(map);
   const sel = tokens.find(t => t.id === (ui.attack?.from || selectedId));
@@ -192,7 +233,7 @@ function boardSvg(map, tokens, selectedId, turnId, init) {
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="url(#bt-grid)" pointer-events="none"/>
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="${Math.max(1, g.cell * 0.03)}" pointer-events="none"/>
       <g data-bt-cover>${coverShown() ? coverSvg(map) : ''}</g>
-      <g data-bt-under>${zonesSvg(map, selected, ui.attack)}</g>
+      <g data-bt-under>${zonesSvg(map, selected, ui.attack)}${blastSvg(map, init)}</g>
       <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId, init.active ? init.stances[t.id] : null)).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
       <g data-bt-over></g>
@@ -251,11 +292,11 @@ function attackCard(tokens) {
   const target = tokens.find(t => t.id === a.target);
   const weapon = from.fighter.weapons[a.weapon];
   const kind = weaponKind(weapon.kind);
-  const modes = kind?.autofire && weapon.autofire !== undefined
-    ? `<div class="bt-modes"><button type="button" data-bt-mode="single" class="${a.mode === 'single' ? 'is-on' : ''}">Tir simple</button><button type="button" data-bt-mode="autofire" class="${a.mode === 'autofire' ? 'is-on' : ''}">Tir automatique</button></div>`
-    : '';
+  if (weapon.explosive) return blastCard(tokens, from, weapon);
+  const btn = (mode, label) => `<button type="button" data-bt-mode="${mode}" class="${a.mode === mode ? 'is-on' : ''}">${label}</button>`;
+  const modes = `<div class="bt-modes">${btn('single', kind?.ranged ? 'Tir simple' : 'Normal')}${kind?.autofire && weapon.autofire !== undefined ? btn('autofire', 'Tir automatique') : ''}${AIMS.map(x => btn(`aim-${x.id}`, `🎯 ${x.label}`)).join('')}</div>${a.mode.startsWith('aim-') ? `<small>Tir visé : −8${from.fighter.scope ? ' (+1 lunette)' : ''}, ${esc(AIMS.find(x => `aim-${x.id}` === a.mode).note)}.</small>` : ''}`;
   if (!target) return `<div class="bt-attack"><strong>${esc(weapon.name)}</strong> <span>${esc(weapon.damage)} · base ${a.mode === 'autofire' ? weapon.autofire : weapon.base}</span>${modes}<small>Touchez une cible sur la carte. Les DD s'affichent au-dessus de chaque cible.</small><button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
-  const p = attackPreview(from.fighter, a.weapon, target.fighter, distance(from, target).cells, a.mode);
+  const p = previewFor(from, a, target);
   const head = `<div class="bt-vs"><b style="color:${from.color}">${esc(from.label)}</b> → <b style="color:${target.color}">${esc(target.label)}</b></div>`;
   const where = `${p.cells} case${p.cells > 1 ? 's' : ''} · ${p.meters} m${p.band ? ` (tranche ${p.band} m)` : ''}`;
   if (!p.ok) return `<div class="bt-attack">${head}<span>${esc(weapon.name)} · ${where}</span><p class="bt-warn">${esc(p.reason)}</p>${modes}<button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
@@ -273,7 +314,7 @@ function attackCard(tokens) {
       ${r.res.hit && r.res.hpLoss && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer les dégâts</button>' : r.applied ? '<small>Dégâts appliqués.</small>' : ''}</div>`;
   return `<div class="bt-attack">${head}
     <span>${esc(weapon.name)} · ${esc(p.mode === 'autofire' ? '2d6 × marge' : weapon.damage)} · ${where}</span>${modes}
-    ${shield}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
+    ${shield}${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
     ${res}
     <div class="bt-actions">${fireLocked(from) ? `<span class="bt-locked">${esc(fireLocked(from))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Attaquer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
   </div>`;
@@ -297,12 +338,13 @@ function fighterCard(profile, t) {
     ? `<div class="bt-hpctl"><button type="button" data-bt-hp="-5">−5</button><button type="button" data-bt-hp="-1">−1</button><button type="button" data-bt-hp="1">+1</button><button type="button" data-bt-hp="reset">PV max</button></div>`
     : '';
   const weapons = mine
-    ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${esc(wp.name)}</b><small>${esc(wp.damage)} · base ${wp.base}</small></button>`).join('')}</div>`
+    ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${wp.explosive ? '🧨 ' : wp.cyber ? '⚙ ' : ''}${esc(wp.name)}</b><small>${esc(wp.damage)} · base ${wp.base}</small></button>`).join('')}</div>`
     : '';
+  const cyber = !secret && f.cyber?.length ? `<small class="bt-cyber">⚙ ${f.cyber.map(esc).join(' · ')}</small>` : '';
   return `<div class="bt-card">
     <div class="bt-card-head"><div class="bt-face" style="border-color:${t.color}">${face}</div>
       <div><strong>${esc(t.label)}</strong><small>${esc(secret ? '' : f.role || '')}${secret ? '' : ' · '}${esc(f.wound.label)}</small></div></div>
-    ${stats}${hpCtl}${weapons}
+    ${stats}${cyber}${hpCtl}${weapons}
   </div>`;
 }
 
@@ -335,6 +377,52 @@ function coverCard(profile, c) {
     ${mj ? `<select data-bt-cover-type aria-label="Matériau">${COVER_TYPES.map(t => `<option value="${t.id}" ${t.id === c.type ? 'selected' : ''}>${esc(t.name)} (${t.hp} PV)</option>`).join('')}</select>
     <div class="bt-hpctl"><button type="button" data-bt-cover-hp="-5">−5</button><button type="button" data-bt-cover-hp="-1">−1</button><button type="button" data-bt-cover-hp="1">+1</button><button type="button" data-bt-cover-hp="reset">Réparer</button><button type="button" class="bt-danger" data-bt-cover-delete>Supprimer</button></div>` : ''}
   </div>`;
+}
+
+/** Grenade ou lance-grenades : on vise une case, l'explosion touche 5 × 5 cases (10 × 10 m). */
+function blastCard(tokens, from, weapon) {
+  const a = ui.attack;
+  const grenadeSel = weapon.kind === 'grenade'
+    ? `<select data-bt-grenade aria-label="Type de grenade">${GRENADES.map(g => `<option value="${g.id}" ${g.id === a.grenade ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`
+    : '';
+  const g = grenadeById(weapon.kind === 'grenade' ? a.grenade : 'explosive');
+  const info = `<small>${esc(g.note || g.effect)}${g.check ? ` · jet de ${g.check === 'resist' ? 'Résistance' : 'Cybertech'} DD ${g.dv}` : ''}</small>`;
+  const top = `<strong>🧨 ${esc(weapon.name)}</strong><span>${weapon.thrown ? 'DEX + Athlétisme' : 'Base'} ${weapon.base} · DD du lance-grenades${weapon.thrown ? ' · 25 m max' : ''}</span>${grenadeSel}${info}`;
+  if (!a.cell) return `<div class="bt-attack">${top}<small>Touchez la case visée. L'explosion couvre 5 × 5 cases.</small><button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
+  const p = blastFor(from, a);
+  const hit = tokens.filter(t => t.fighter && inBlast(a.cell, t));
+  const where = `${p.cells} case${p.cells > 1 ? 's' : ''} · ${p.meters} m${p.band ? ` (tranche ${p.band} m)` : ''}`;
+  if (!p.ok) return `<div class="bt-attack">${top}<span>${where}</span><p class="bt-warn">${esc(p.reason)}</p><button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
+  const r = a.result;
+  const res = r ? blastResult(tokens, r) : '';
+  return `<div class="bt-attack">${top}<span>${where}</span>
+    ${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}
+    <div class="bt-odds"><span>Lancer <b>${p.base} + d10</b></span><span>contre <b>DD ${p.dv}</b></span></div>
+    <small>Dans la zone : ${hit.length ? hit.map(t => esc(t.label)).join(', ') : 'personne'}. REF 8+ peut esquiver hors de la zone.</small>
+    ${res}
+    <div class="bt-actions">${fireLocked(from) ? `<span class="bt-locked">${esc(fireLocked(from))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Lancer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
+  </div>`;
+}
+
+function blastResult(tokens, r) {
+  const name = id => esc(tokens.find(t => t.id === id)?.label || 'Personnage caché');
+  const lines = r.blast.results
+    .map(x => {
+      if (x.dodged) return `<li>${name(x.id)} : esquive (${x.dodge})</li>`;
+      if (x.covered) return `<li>${name(x.id)} : protégé par un décor</li>`;
+      const parts = [];
+      if (x.hpLoss !== undefined && x.sp !== undefined) parts.push(`${r.blast.damage} − PA ${x.sp} = ${x.through}${r.blast.critical && x.through ? ' + 5' : ''}`);
+      if (x.check) parts.push(`${x.check.total} contre DD ${x.check.dv} : ${x.failed ? 'raté' : 'résiste'}`);
+      if (x.effect) parts.push(x.effect);
+      if (x.burning) parts.push('🔥 en feu');
+      return `<li>${name(x.id)} : ${parts.join(' · ') || 'rien'}${x.hpLoss ? ` → <b>−${x.hpLoss} PV</b>` : ''}</li>`;
+    })
+    .join('');
+  const covers = r.blast.coverHits.length ? `<li>Décors : ${r.blast.coverHits.map(h => `${h.before} → ${h.after} PV${h.after ? '' : ' (détruit)'}`).join(', ')}</li>` : '';
+  const anything = r.blast.results.some(x => x.hpLoss || x.burning) || r.blast.coverHits.length || r.blast.smoke;
+  return `<div class="bt-result ${r.hit ? 'ok' : 'ko'}"><strong>${r.hit ? 'Dans le mille' : 'Raté : l’explosif dévie'}${r.blast.damage ? ` · ${r.blast.damage} dégâts` : ''}</strong>
+    <span>${esc(r.text)}</span><ul class="bt-holds">${lines || '<li>Personne dans la zone.</li>'}${covers}${r.blast.smoke ? '<li>🌫 Zone enfumée pendant 1 minute.</li>' : ''}</ul>
+    ${anything && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer</button>' : r.applied ? '<small>Appliqué.</small>' : ''}</div>`;
 }
 
 /** Déplacement qui traverse une ligne tenue : confirmation avant le tir. */
@@ -434,15 +522,18 @@ function hud(profile, init, byId) {
       <button type="button" class="bt-link" data-bt-end-cancel>Annuler</button>
     </div>`;
   }
-  return `<div class="bt-hud">${who}${pips}
+  const burning = init.burning?.[t.id];
+  return `<div class="bt-hud">${who}${pips}${burning ? '<span class="bt-pip fire">🔥 En feu</span>' : ''}
     ${action && t.fighter ? `<button type="button" class="bt-hud-btn" data-bt-run title="Utiliser l'action pour un second mouvement">🏃 Courir +${t.fighter.move}</button>` : ''}
+    ${action && burning ? '<button type="button" class="bt-hud-btn" data-bt-extinguish title="Une action pour éteindre le feu">🧯 Éteindre</button>' : ''}
+    ${action && t.fighter?.sandevistan && !init.boosted?.[t.id] ? '<button type="button" class="bt-hud-btn" data-bt-sandevistan title="Action : +3 à l’initiative pour une minute">⚡ Sandevistan</button>' : ''}
     <button type="button" class="bt-hud-btn go" data-bt-end-open>Fin du tour</button>
   </div>`;
 }
 
 function hint(profile, map, positions) {
   if (ui.placing) return 'Touchez une case pour y poser votre jeton.';
-  if (ui.attack && !ui.attack.target) return 'Choisissez la cible de l’attaque.';
+  if (ui.attack && !ui.attack.target && !ui.attack.cell) return 'Choisissez la cible de l’attaque (ou la case visée pour un explosif).';
   if (ui.decor) return ui.brush ? (ui.brush === 'erase' ? 'Gomme : touchez ou glissez sur les décors à retirer.' : `Peignez les cases avec « ${coverType(ui.brush).name} ». Glissez un décor pour le déplacer.`) : 'Glissez un matériau sur la carte, ou touchez-le pour peindre plusieurs cases.';
   if (ui.tool === 'measure') return 'Glissez sur la carte pour mesurer (1 case = 2 m, diagonale = 1 case).';
   if (!map.image && profile === 'mj') return 'Déposez une carte avec « 🗺 Carte », puis réglez la grille.';
@@ -593,7 +684,7 @@ export function bindBattle(scope = document) {
   /* ---------- Mode combat ---------- */
   const combatFighters = () => {
     const map = loadMap();
-    return Object.fromEntries(allTokens(map, loadPositions(map), 'mj').filter(t => t.fighter).map(t => [t.id, { id: t.id, ref: t.fighter.ref, move: t.fighter.move, hp: t.fighter.hp }]));
+    return Object.fromEntries(allTokens(map, loadPositions(map), 'mj').filter(t => t.fighter).map(t => [t.id, { id: t.id, ref: t.fighter.ref, initBonus: t.fighter.initBonus || 0, move: t.fighter.move, hp: t.fighter.hp }]));
   };
   const canPlay = st => st.active && (profile === 'mj' || turnOf(st) === profile);
   /** Déplacement : en combat, seulement pendant son tour et dans la limite du mouvement restant. Renvoie un message, '' si fait. */
@@ -653,13 +744,40 @@ export function bindBattle(scope = document) {
     else if (!msg && label) ui.flash = label;
   };
 
+  const fireBlast = (map, from) => {
+    const a = ui.attack;
+    const preview = blastFor(from, a);
+    if (!preview.ok) return;
+    const st = loadInit();
+    if (st.active && st.order.some(e => e.id === from.id)) {
+      if (turnOf(st) !== from.id || !st.turn?.action) return render();
+      saveInit(spendAction(st).state);
+    }
+    const roll = 1 + Math.floor(Math.random() * 10);
+    const extra = roll === 10 ? 1 + Math.floor(Math.random() * 10) : roll === 1 ? -(1 + Math.floor(Math.random() * 10)) : 0;
+    const total = preview.base + roll + extra;
+    const hit = total > preview.dv;
+    const center = hit ? a.cell : scatter(a.cell);
+    const grenade = grenadeById(preview.weapon.kind === 'grenade' ? a.grenade : 'explosive');
+    const targets = allTokens(map, loadPositions(map), 'mj').filter(t => t.fighter);
+    const blast = resolveBlast({ total, center, targets, cover: map.cover, grenade, damage: grenade.damage ? preview.weapon.kind === 'rocket' ? preview.weapon.damage || '8d6' : grenade.damage : '' });
+    blast.center = center;
+    const text = `${preview.base} + d10 (${roll}${extra ? (extra > 0 ? ' +' : ' ') + extra : ''}) = ${total} contre DD ${preview.dv}${hit ? '' : ' · dévie'}`;
+    ui.attack = { ...a, result: { hit, text, blast, applied: false } };
+    const names = blast.results.filter(x => x.hpLoss).map(x => `${targets.find(t => t.id === x.id)?.label} −${x.hpLoss}`).join(', ');
+    const log = [{ who: from.label, label: `🧨 ${preview.weapon.name} (${grenade.name})`, detail: `${text}${blast.damage ? ` · ${blast.damage} dégâts` : ''}${names ? ` · ${names}` : ''}`, outcome: hit ? 'réussite' : 'échec', at: Date.now() }, ...readLog()].slice(0, 40);
+    localStorage.setItem(LOG_KEY, JSON.stringify(log));
+    render();
+  };
+
   const fire = () => {
     const map = loadMap();
     const tokens = allTokens(map, loadPositions(map), profile);
     const from = tokens.find(t => t.id === ui.attack.from);
+    if (from?.fighter.weapons[ui.attack.weapon]?.explosive) return ui.attack.cell ? fireBlast(map, from) : undefined;
     const target = tokens.find(t => t.id === ui.attack.target);
     if (!from || !target) return;
-    const preview = attackPreview(from.fighter, ui.attack.weapon, target.fighter, distance(from, target).cells, ui.attack.mode);
+    const preview = previewFor(from, ui.attack, target);
     if (!preview.ok) return;
     const st = loadInit();
     if (st.active && st.order.some(e => e.id === from.id)) {
@@ -694,20 +812,39 @@ export function bindBattle(scope = document) {
   const applyTo = (id, res) => {
     if (PLAYERS.includes(id)) {
       const sheet = loadSheet(id);
+      const loc = res.location === 'head' ? 'head' : 'body';
       sheet.hp -= res.hpLoss;
-      sheet.armor.body.sp = Math.max(0, sheet.armor.body.sp - res.ablate);
+      sheet.armor[loc].sp = Math.max(0, sheet.armor[loc].sp - (res.ablate || 0));
       localStorage.setItem(sheetKey(id), JSON.stringify(normalizeSheet(sheet)));
     } else {
       const map = loadMap();
       const t = map.tokens.find(x => x.id === id);
       if (!t) return;
+      const key = res.location === 'head' ? 'spHead' : 'spBody';
       t.profile.hp -= res.hpLoss;
-      t.profile.spBody = Math.max(0, t.profile.spBody - res.ablate);
+      t.profile[key] = Math.max(0, t.profile[key] - (res.ablate || 0));
       saveMap(map);
     }
   };
   const applyDamage = () => {
-    const { res, cover } = ui.attack.result;
+    const { res, cover, blast } = ui.attack.result;
+    if (blast) {
+      for (const x of blast.results) if (x.hpLoss) applyTo(x.id, { hpLoss: x.hpLoss, ablate: x.ablate || 0 });
+      const map = loadMap();
+      for (const h of blast.coverHits) {
+        const c = map.cover.find(y => y.id === h.id);
+        if (c) c.hp = h.after;
+      }
+      saveMap(map);
+      let st = loadInit();
+      if (st.active) {
+        for (const x of blast.results) if (x.burning) st = ignite(st, x.id);
+        if (blast.smoke) st = addSmoke(st, blast.center);
+        saveInit(st);
+      }
+      ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
+      return render();
+    }
     if (cover) {
       const map = loadMap();
       const c = map.cover.find(x => x.id === cover.id);
@@ -970,6 +1107,10 @@ export function bindBattle(scope = document) {
         ui.selected = profile;
         return render();
       }
+      if (ui.attack && tokenById(ui.attack.from)?.fighter.weapons[ui.attack.weapon]?.explosive) {
+        ui.attack = { ...ui.attack, cell: g.cell, result: null };
+        return render();
+      }
       if (ui.attack && g.token && g.token !== ui.attack.from) {
         const target = tokenById(g.token);
         if (target?.fighter) {
@@ -1083,6 +1224,16 @@ export function bindBattle(scope = document) {
       ui.selected = f.id;
       return render();
     }
+    if ('btSandevistan' in ds || 'btExtinguish' in ds) {
+      let st = loadInit();
+      if (!canPlay(st) || !st.turn?.action) return;
+      const id = turnOf(st);
+      st = spendAction(st).state;
+      st = 'btSandevistan' in ds ? boost(st, id) : extinguish(st, id);
+      saveInit(st);
+      ui.flash = 'btSandevistan' in ds ? 'Sandevistan : +3 à l’initiative pour une minute (recharge 1 h).' : 'Feu éteint.';
+      return render();
+    }
     if ('btEndOpen' in ds) {
       ui.ending = true;
       return render();
@@ -1096,6 +1247,11 @@ export function bindBattle(scope = document) {
       if (!canPlay(st)) return;
       const weapon = Number(root.querySelector('[data-bt-hold-weapon]')?.value || 0);
       const stance = ds.btEnd === 'none' ? null : { kind: ds.btEnd, weapon };
+      const ending = turnOf(st);
+      if (st.burning?.[ending]) {
+        applyTo(ending, { hpLoss: 2, ablate: 0 });
+        ui.flash = `🔥 ${tokenById(ending)?.label || 'Le personnage'} brûle : −2 PV.`;
+      }
       const next = endTurn(st, combatFighters(), stance);
       saveInit(next);
       const nextTok = tokenById(turnOf(next));
@@ -1161,7 +1317,7 @@ export function bindBattle(scope = document) {
       return render();
     }
     if (ds.btWeapon) {
-      ui.attack = { from: ui.selected, weapon: Number(ds.btWeapon), mode: 'single', target: '', result: null };
+      ui.attack = { from: ui.selected, weapon: Number(ds.btWeapon), mode: 'single', target: '', cell: null, grenade: 'explosive', result: null };
       ui.tool = '';
       return render();
     }
@@ -1212,6 +1368,10 @@ export function bindBattle(scope = document) {
       } catch {
         setInfo('Image illisible.');
       }
+      return render();
+    }
+    if (el.matches('[data-bt-grenade]') && ui.attack) {
+      ui.attack = { ...ui.attack, grenade: el.value, result: null };
       return render();
     }
     if (el.matches('[data-bt-cover-type]')) return updateCover(c => Object.assign(c, { type: el.value, hp: coverType(el.value).hp }));

@@ -65,3 +65,22 @@ test('ligne tenue traversée, sauf derrière un décor', () => {
   // un allié ne déclenche pas
   assert.equal(holdTriggers(state, [holder, { ...mover, player: undefined }], { ...mover, player: undefined }, { col: 4, row: 5 }, []).length, 0);
 });
+
+test('Kerenzikov, Sandevistan, feu, fumée', async () => {
+  const { boost, ignite, extinguish, addSmoke, inSmoke } = await import('../battle/turn.js');
+  const fs = { a: { id: 'a', ref: 6, move: 4, hp: 20, initBonus: 2 }, b: { id: 'b', ref: 7, move: 4, hp: 20 } };
+  let s = startCombat(Object.values(fs), seq([0.45]));
+  assert.deepEqual(s.order.map(e => [e.id, e.init]), [['a', 13], ['b', 12]]);
+  s = endTurn(s, fs); // tour de b
+  s = boost(s, 'b');
+  assert.deepEqual(s.order.map(e => [e.id, e.init]), [['b', 15], ['a', 13]]);
+  assert.equal(currentId(s), 'b');
+  assert.equal(boost(s, 'b').order[0].init, 15);
+  s = ignite(s, 'a');
+  assert.equal(normalizeCombat(s).burning.a, true);
+  assert.equal(extinguish(s, 'a').burning.a, undefined);
+  s = addSmoke(s, { col: 5, row: 5 });
+  assert.ok(inSmoke(s, { col: 7, row: 6 }));
+  assert.ok(!inSmoke(s, { col: 8, row: 6 }));
+  assert.equal(normalizeCombat(s).smoke.length, 1);
+});

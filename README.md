@@ -279,13 +279,25 @@ Onglet **Table > Battlemap** : un plateau de jeu numérique partagé, dans l'esp
 - Toucher un personnage ouvre sa fiche rapide dans une bulle flottante, déplaçable par sa poignée (elle se place d'elle-même pour ne pas cacher le personnage ; × la ferme) : PV, PA tête/corps, marche/course, esquive, état, armes (avec leur base d'attaque). Les joueurs voient seulement l'état des PNJ, pas leurs PV.
 - Choisir une arme dessine sa portée en anneaux colorés selon le DD de chaque tranche (vert facile → rouge très difficile, « Mêlée » au contact) et affiche au-dessus de chaque cible le DD selon la distance (tableau de portée du livre), ou l'esquive adverse en mêlée, ✕ si hors de portée. Toucher une cible prépare l'attaque : distance, tranche de portée, base + d10 contre DD, tir automatique si l'arme le permet.
 - « 🎲 Attaquer » lance le jet (critiques sur 10 et 1), les dégâts, retire l'armure (moitié en mêlée) et ajoute 5 en blessure critique (deux 6). Rien n'est appliqué tant qu'on ne touche pas « Appliquer les dégâts » : on peut simuler son tour. Appliquer retire les PV et use l'armure de 1. Chaque attaque part dans le journal des jets du MJ.
+- **Grenades et explosifs** (p. 173-174, 177, 344-346). Chaque personnage peut lancer une grenade (🧨, DEX + Athlétisme, 25 m maximum, DD du lance-grenades). Les lance-grenades et lance-roquettes de la fiche marchent pareil.
+  - On vise une case, et l'explosion touche une zone de 5 × 5 cases (10 × 10 m). Les dégâts sont lancés une seule fois, puis l'armure du corps s'applique à chaque cible.
+  - Les personnages REF 8+ peuvent esquiver hors de la zone en battant le jet. Un décor protège sa cible si l'explosion ne le détruit pas, et les décors dans la zone prennent les dégâts.
+  - Raté : l'explosif dévie dans le carré de 10 m (le livre laisse le MJ choisir, ici c'est tiré au hasard).
+  - Types de grenade : explosive, perforante (use l'armure de 2), incendiaire (la cible prend feu : 2 PV à chaque fin de tour, une action pour s'éteindre), flashbang, lacrymogène, poison, biotoxine, somnifère (jet de Résistance), IEM (jet de Cybertech), fumigène (zone enfumée 1 minute, −4 pour tirer dedans ou au travers).
+- **Cyberware** (p. 111-116), lu dans la liste de la fiche :
+  - Kerenzikov : +2 à l'initiative. Sandevistan : une action pour +3 à l'initiative.
+  - Armure sous-cutanée (PA 11) ou Skin Weave (PA 7) : sur la tête et le corps, sans cumul avec l'armure portée.
+  - Armes de cyberbras (Wolvers, Rippers, Big Knucks, Scratchers, Slice 'n Dice, Cybersnake, lance-grenades rétractable) : ajoutées aux armes.
+  - Lunette de visée : +1 aux tirs visés. Éditeur de douleur : annule le malus de blessure grave.
+  - Les PNJ du livre ont leurs bases d'Athlétisme, de Résistance et de Cybertech, le Kerenzikov de l'officier et la lunette de l'Outrider.
+- **Tirs visés** (p. 170) : tête (dégâts qui passent l'armure de tête × 2), objet tenu (la cible le lâche) ou jambe (jambe cassée), avec −8. Impossible en tir automatique.
 - **Mode combat** (livre p. 168-169). Une fois les jetons et les PNJ posés, le MJ touche « ⚔ Combat ». L'initiative est lancée pour tous (REF + 1d10) et l'ordre du tour s'affiche en haut, avec le round et le personnage actif. Le MJ termine le combat avec « ■ Fin du combat ».
   - Pendant son tour, on voit son action restante (1) et son déplacement restant (MOVE cases). Les zones marche / course suivent ce qui reste.
   - « 🏃 Courir » utilise l'action pour un second mouvement. Attaquer utilise l'action.
   - Hors de son tour, un joueur ne peut ni bouger ni attaquer. Le MJ peut toujours replacer un jeton.
   - « Fin du tour » propose « 🛡 À couvert », « 🎯 Tenir une ligne » (retenir son action avec une arme choisie, possible seulement si l'action n'a pas servi) ou « Rien ». L'icône s'affiche sur le jeton et dans l'ordre du tour, et la posture prend fin au début du tour suivant du personnage.
   - Si un déplacement traverse la ligne de mire d'un ennemi qui tient une ligne (à portée de son arme, sans décor intact entre eux), une alerte prévient. En validant, son tir part aussitôt depuis la première case vue. Le résultat s'affiche, les dégâts sont appliqués à la demande et le tir va au journal.
-  - L'état du combat est synchronisé sous `fia-table-init-v1`. La logique pure est dans `battle/turn.js` (testée dans `tests/turn.test.mjs`).
+  - L'état du combat est synchronisé sous `fia-table-init-v1`. La logique pure est dans `battle/turn.js` et `battle/gear.js` (testées dans `tests/turn.test.mjs` et `tests/gear.test.mjs`).
 
 **Décors et couverture (livre p. 182-183).** Avec « 🧱 Poser », le MJ a une palette des 11 couvertures du livre (acier, pierre, verre blindé, béton, bois, plâtre/plastique, épais ou fin, avec leurs PV ; le plâtre fin n'est pas une couverture). On glisse un matériau sur une case, ou on le touche puis on peint plusieurs cases d'un glissé ; la gomme retire, un bloc se déplace en le glissant, et la bulle du décor permet de changer le matériau, ajuster ou réparer les PV, supprimer.
 
