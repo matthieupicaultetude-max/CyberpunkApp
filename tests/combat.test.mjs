@@ -24,7 +24,8 @@ test('fiche rapide joueur et PNJ', () => {
   const f = fromSheet('j1', sheet, '#c8ff3d');
   assert.equal(f.weapons[0].base, 14);
   assert.equal(f.weapons[1].base, 11);
-  assert.equal(f.weapons.at(-1).kind, 'brawl');
+  assert.equal(f.weapons.at(-2).kind, 'brawl');
+  assert.equal(f.weapons.at(-1).thrown, true);
   assert.equal(f.evasion, 11);
   assert.equal(f.spBody, 11);
   const g = fromProfile(ganger);

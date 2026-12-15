@@ -3,6 +3,7 @@
 import { derived } from '../red-rules.js';
 import { brawlDamage, buildCheck, parseDamage, rangeDv, weaponKind } from '../roll-model.js';
 import { rangeBands } from '../rules-data.js';
+import { aimById, cyberEffects } from './gear.js';
 
 const METERS_PER_CELL = 2; // 1 case = 2 m (livre de base)
 
@@ -18,7 +19,24 @@ export const NPC_PRESETS = [
   { id: 'officer', name: 'Officier de sécurité', tier: 'Lieutenant', hp: 40, sp: 13, move: 4, ref: 6, dex: 4, body: 7, evasion: 8, brawl: 8, weapons: [w('Fusil d’assaut', 'assault', '5d6', 8, 10), w('Pistolet très lourd', 'handgun', '4d6', 8), w('Arme de mêlée moyenne', 'melee', '2d6', 8)] },
   { id: 'outrider', name: 'Outrider', tier: 'Mini-boss', hp: 40, sp: 11, move: 6, ref: 8, dex: 8, body: 6, evasion: 14, brawl: 14, weapons: [w('Fusil d’assaut', 'assault', '5d6', 14, 12), w('Pistolet très lourd', 'handgun', '4d6', 14), w('Arme de mêlée légère', 'melee', '1d6', 12)] },
 ];
+// Bases d'Athlétisme (lancer), de Résistance torture/drogues et de Cybertech (TECH seule si la compétence manque),
+// cyberware de combat des blocs du livre (Kerenzikov de l'officier, lunette de visée de l'Outrider).
+const EXTRA = {
+  boosterganger: { athletics: 9, resist: 4, cybertech: 2 },
+  roadganger: { athletics: 10, resist: 3, cybertech: 4 },
+  operative: { athletics: 8, resist: 5, cybertech: 2 },
+  bodyguard: { athletics: 9, resist: 8, cybertech: 2 },
+  netrunner: { athletics: 9, resist: 7, cybertech: 7 },
+  reclaimer: { athletics: 12, resist: 10, cybertech: 5 },
+  officer: { athletics: 10, resist: 10, cybertech: 4, initBonus: 2, cyber: ['Kerenzikov +2 initiative'] },
+  outrider: { athletics: 14, resist: 12, cybertech: 3, scope: true, cyber: ['Lunette +1 tir visé'] },
+};
+for (const p of NPC_PRESETS) Object.assign(p, EXTRA[p.id]);
 export const presetById = id => NPC_PRESETS.find(p => p.id === id) || NPC_PRESETS[0];
+
+/** Grenade lancée à la main : DEX + Athlétisme, DD du lance-grenades, 25 m maximum (p. 177). */
+const thrownGrenade = base => ({ name: 'Grenade (lancer)', kind: 'grenade', damage: '6d6', base, thrown: true, explosive: true });
+const isExplosive = kind => kind === 'grenade' || kind === 'rocket';
 
 const int = (v, min, max, d) => {
   const n = Math.trunc(Number(v));
@@ -54,13 +72,31 @@ export function fromSheet(id, sheet, color) {
     const auto = kind?.autofire ? buildCheck(sheet, { type: 'attack', weapon: i, mode: 'autofire' }).base : null;
     return { name: weapon.name || 'Arme', kind: kind?.id || 'handgun', damage: weapon.damage, base: check.base, ...(auto !== null ? { autofire: auto } : {}) };
   });
+  const fx = cyberEffects(sheet.cyberware);
+  const pain = fx.painEditor && wound.level === 'serious' ? 2 : 0; // l'éditeur de douleur annule le malus de blessure grave
+  const known = new Set(weapons.map(x => x.name.toLowerCase()));
+  for (const cw of fx.weapons) {
+    if ([...known].some(n => n.includes(cw.name.toLowerCase()))) continue;
+    weapons.push({ ...cw, base: buildCheck(sheet, { type: 'attack', kind: cw.kind }).base });
+  }
   const brawl = buildCheck(sheet, { type: 'attack', kind: 'brawl' }).base;
   weapons.push({ name: 'Mains nues', kind: 'brawl', damage: brawlDamage(sheet.stats.BODY || 0), base: brawl });
+  weapons.push(thrownGrenade(buildCheck(sheet, { type: 'skill', id: 'athletics' }).base));
+  for (const x of weapons) {
+    if (isExplosive(x.kind)) x.explosive = true;
+    if (pain) {
+      x.base += pain;
+      if (x.autofire !== undefined) x.autofire += pain;
+    }
+  }
   return {
     id, player: true, color, name: sheet.handle || id.toUpperCase(), role: sheet.role,
-    hp: sheet.hp, maxHp: d.maxHp, spHead: sheet.armor.head.sp, spBody: sheet.armor.body.sp,
+    hp: sheet.hp, maxHp: d.maxHp, spHead: Math.max(sheet.armor.head.sp, fx.sp), spBody: Math.max(sheet.armor.body.sp, fx.sp),
     move: sheet.stats.MOVE || 0, ref: sheet.stats.REF || 0,
-    evasion: (sheet.stats.DEX || 0) + (sheet.skills.evasion || 0) + wound.mod,
+    evasion: (sheet.stats.DEX || 0) + (sheet.skills.evasion || 0) + wound.mod + pain,
+    resist: buildCheck(sheet, { type: 'skill', id: 'resist' }).base + pain,
+    cybertech: buildCheck(sheet, { type: 'skill', id: 'cybertech' }).base + pain,
+    initBonus: fx.initBonus, sandevistan: fx.sandevistan, scope: fx.scope, cyber: fx.tags,
     wound,
     weapons,
   };
@@ -71,16 +107,31 @@ export function fromProfile(token) {
   const profile = normalizeProfile(token.profile);
   const preset = presetById(profile.preset);
   const wound = woundOf(profile.hp, preset.hp);
-  const weapons = [...preset.weapons, { name: 'Mains nues', kind: 'brawl', damage: brawlDamage(preset.body), base: preset.brawl }].map(x => ({
+  const weapons = [...preset.weapons, { name: 'Mains nues', kind: 'brawl', damage: brawlDamage(preset.body), base: preset.brawl }, thrownGrenade(preset.athletics)].map(x => ({
     ...x,
     base: x.base + wound.mod,
     ...(x.autofire ? { autofire: x.autofire + wound.mod } : {}),
+    ...(isExplosive(x.kind) ? { explosive: true } : {}),
   }));
   return {
     id: token.id, player: false, color: token.color, name: token.label || preset.name, role: `${preset.name} · ${preset.tier}`,
     hp: profile.hp, maxHp: preset.hp, spHead: profile.spHead, spBody: profile.spBody,
     move: preset.move, ref: preset.ref, evasion: preset.evasion + wound.mod, wound, weapons,
+    resist: preset.resist + wound.mod, cybertech: preset.cybertech + wound.mod,
+    initBonus: preset.initBonus || 0, sandevistan: false, scope: !!preset.scope, cyber: preset.cyber || [],
   };
+}
+
+/** Explosif visant une case : DD du lance-grenades (ou du lance-roquettes) selon la distance ; 25 m au lancer. */
+export function blastPreview(attacker, weaponIndex, cells) {
+  const weapon = attacker.weapons[weaponIndex];
+  const kind = weaponKind(weapon?.kind === 'rocket' ? 'rocket' : 'grenade');
+  const meters = cells * METERS_PER_CELL;
+  if (weapon.thrown && meters > 25) return { weapon, kind, meters, cells, ok: false, reason: 'Trop loin : 25 m maximum au lancer.' };
+  const band = bandFor(meters);
+  const dv = band === null ? null : rangeDv(kind, band, 'single');
+  if (dv === null) return { weapon, kind, meters, cells, ok: false, reason: 'Hors de portée.' };
+  return { weapon, kind, meters, cells, ok: true, dv, band: rangeBands[band], base: weapon.base, blast: true };
 }
 
 /** Tranche de portée (index de rangeBands) pour une distance en mètres. */
@@ -96,16 +147,19 @@ export function attackPreview(attacker, weaponIndex, target, cells, mode = 'sing
   const kind = weaponKind(weapon?.kind);
   const meters = cells * METERS_PER_CELL;
   const autofire = mode === 'autofire' && kind?.autofire && weapon.autofire !== undefined;
-  const base = autofire ? weapon.autofire : weapon.base;
+  // Tir visé (p. 170) : −8, toute l'action ; la lunette de visée donne +1. Impossible en tir automatique.
+  const aim = !autofire && !weapon.explosive ? aimById(String(mode).replace(/^aim-/, '')) : null;
+  const base = autofire ? weapon.autofire : weapon.base - (aim ? 8 - (attacker.scope ? 1 : 0) : 0);
+  const extra = aim ? { aim: aim.id } : {};
   if (!kind?.ranged) {
     // Mêlée et bagarre : au contact ; le défenseur oppose DEX + Esquive + 1d10.
     if (cells > 1) return { weapon, kind, base, meters, cells, ok: false, reason: 'Trop loin : la mêlée se fait au contact.' };
-    return { weapon, kind, base, meters, cells, ok: true, opposed: true, defense: target.evasion, mode: 'single' };
+    return { weapon, kind, base, meters, cells, ok: true, opposed: true, defense: target.evasion, mode: aim ? `aim-${aim.id}` : 'single', ...extra };
   }
   const band = bandFor(meters);
   const dv = band === null ? null : rangeDv(kind, band, autofire ? 'autofire' : 'single');
   if (dv === null) return { weapon, kind, base, meters, cells, ok: false, reason: 'Hors de portée.' };
-  return { weapon, kind, base, meters, cells, ok: true, dv, band: rangeBands[band], mode: autofire ? 'autofire' : 'single', dodge: target.ref >= 8 };
+  return { weapon, kind, base, meters, cells, ok: true, dv, band: rangeBands[band], mode: autofire ? 'autofire' : aim ? `aim-${aim.id}` : 'single', dodge: target.ref >= 8, ...extra };
 }
 
 const die = (sides, random) => 1 + Math.floor(random() * sides);
@@ -138,10 +192,14 @@ export function resolveAttack(preview, target, random = Math.random) {
     damage *= multiplier;
   }
   const melee = preview.kind?.id === 'melee';
-  const sp = melee ? Math.ceil(target.spBody / 2) : target.spBody;
-  const through = Math.max(0, damage - sp);
+  const location = preview.aim === 'head' ? 'head' : 'body';
+  const worn = location === 'head' ? target.spHead : target.spBody;
+  const sp = melee ? Math.ceil(worn / 2) : worn;
+  const raw = Math.max(0, damage - sp);
+  const through = preview.aim === 'head' ? raw * 2 : raw;
   const critical = dice.sides === 6 && rolls.filter(r => r === 6).length >= 2;
-  return { ...result, rolls, multiplier, damage, sp, through, critical, hpLoss: through + (critical ? 5 : 0), ablate: through > 0 ? 1 : 0 };
+  const effect = raw > 0 && preview.aim === 'hand' ? 'lâche un objet tenu' : raw > 0 && preview.aim === 'leg' ? 'jambe cassée (blessure critique)' : '';
+  return { ...result, rolls, multiplier, damage, sp, through, critical, location, effect, hpLoss: through + (critical ? 5 : 0), ablate: through > 0 ? 1 : 0 };
 }
 
 /** Phrase de résultat pour l'affichage et le journal. */
@@ -149,7 +207,8 @@ export function attackSummary(preview, res) {
   const vs = preview.opposed ? `esquive ${res.dv}` : `DD ${res.dv}`;
   const roll = `${preview.base} + d10 (${res.roll.first}${res.roll.extra ? (res.roll.extra > 0 ? ' +' : ' ') + res.roll.extra : ''}) = ${res.total} contre ${vs}`;
   if (!res.hit) return { outcome: 'échec', text: `${roll} · Raté` };
-  const dmg = `${preview.mode === 'autofire' ? `2d6 × ${res.multiplier}` : preview.weapon.damage} = ${res.damage} − PA ${res.sp} = ${res.through}${res.critical ? ' + 5 (blessure critique)' : ''}`;
+  const head = res.location === 'head' ? ' (tête, × 2)' : '';
+  const dmg = `${preview.mode === 'autofire' ? `2d6 × ${res.multiplier}` : preview.weapon.damage} = ${res.damage} − PA ${res.sp}${head} = ${res.through}${res.critical ? ' + 5 (blessure critique)' : ''}${res.effect ? ` · ${res.effect}` : ''}`;
   return { outcome: 'réussite', text: `${roll} · Touché : ${dmg}` };
 }
 
@@ -163,7 +222,8 @@ export function rangeRings(weapon, mode = 'single') {
   const kind = weaponKind(weapon?.kind);
   if (!kind?.ranged) return [{ min: 1, max: 1, dv: null, melee: true }];
   const autofire = mode === 'autofire' && kind.autofire && weapon.autofire !== undefined;
-  return BAND_CELLS.map((max, i) => ({ min: i === 0 ? 1 : BAND_CELLS[i - 1] + 1, max, dv: rangeDv(kind, i, autofire ? 'autofire' : 'single') })).filter(r => r.dv !== null);
+  const rings = BAND_CELLS.map((max, i) => ({ min: i === 0 ? 1 : BAND_CELLS[i - 1] + 1, max, dv: rangeDv(kind, i, autofire ? 'autofire' : 'single') })).filter(r => r.dv !== null);
+  return weapon.thrown ? rings.filter(r => r.max * METERS_PER_CELL <= 25) : rings; // lancer : 25 m maximum
 }
 
 /** Couleur d'un DD : vert (facile) → rouge (très difficile). */
