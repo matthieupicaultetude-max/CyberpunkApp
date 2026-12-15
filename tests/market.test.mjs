@@ -42,7 +42,7 @@ test('achat : eb débités, fiche remplie, stock décrémenté, limite du jour',
     buys = r.buys;
   }
   assert.equal(sheet.eurodollars, 100000 - entry.item.price * entry.qty);
-  if (entry.item.weapon) assert.equal(sheet.weapons.length, entry.qty);
+  if (entry.item.weapon) assert.equal(sheet.weapons.length, entry.item.weapon.kind === 'thrown' ? 1 : entry.qty);
   assert.equal(remainingStock(market, [buys, other]).find(s => s.item.id === entry.item.id).left, 0);
   assert.match(buy({ sheet, buys, market, allBuys: [buys, other], itemId: entry.item.id }).error, /Épuisé/);
   const tomorrow = { ...market, day: 5 };
@@ -61,4 +61,16 @@ test('cyberware : perte d’Humanité appliquée ; argent insuffisant refusé', 
   assert.equal(r.sheet.eurodollars, 0);
   const poor = buy({ sheet: r.sheet, buys: r.buys, market, allBuys: [r.buys], itemId: dailyStock('watson', day)[0].item.id });
   assert.ok(poor.error);
+});
+
+test('grenades achetées : ajoutées aux armes et empilées par type', () => {
+  const allBuys = [];
+  let sheet = normalizeSheet({ eurodollars: 1000, weapons: [{ name: 'Grenade fumigène', kind: 'thrown', grenade: 'smoke', qty: 1 }] });
+  const stock = [...Array(60)].map((_, d) => normalizeMarket({ day: d, district: 'heywood' })).find(m => dailyStock(m.district, m.day).some(s => s.item.id === 'smoke'));
+  const r = buy({ sheet, buys: normalizeBuys(null), market: stock, allBuys, itemId: 'smoke' });
+  assert.ok(!r.error, r.error);
+  assert.equal(r.sheet.weapons.length, 1);
+  assert.equal(r.sheet.weapons[0].qty, 2);
+  sheet = normalizeSheet(r.sheet);
+  assert.equal(sheet.weapons[0].qty, 2);
 });

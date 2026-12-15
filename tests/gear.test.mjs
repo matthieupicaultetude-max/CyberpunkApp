@@ -19,7 +19,7 @@ test('cyberware reconnu sur la fiche', () => {
 });
 
 test('fiche : armure implantée, armes de cyberbras, grenade, résistances', () => {
-  const sheet = normalizeSheet({ handle: 'Kira', stats: { REF: 8, DEX: 7, BODY: 6, WILL: 6, TECH: 5, MOVE: 5 }, skills: { melee: 4, athletics: 3, resist: 2 }, armor: { head: { sp: 7 }, body: { sp: 7 } }, cyberware: [{ name: 'Armure sous-cutanée' }, { name: 'Rippers' }, { name: 'Kerenzikov' }] });
+  const sheet = normalizeSheet({ handle: 'Kira', stats: { REF: 8, DEX: 7, BODY: 6, WILL: 6, TECH: 5, MOVE: 5 }, skills: { melee: 4, athletics: 3, resist: 2 }, armor: { head: { sp: 7 }, body: { sp: 7 } }, weapons: [{ name: 'Grenade incendiaire', kind: 'thrown', grenade: 'incendiary', damage: '6d6', qty: 2 }], cyberware: [{ name: 'Armure sous-cutanée' }, { name: 'Rippers' }, { name: 'Kerenzikov' }] });
   const f = fromSheet('j1', sheet, '#fff');
   assert.equal(f.spBody, 11);
   assert.equal(f.spHead, 11);
@@ -28,6 +28,10 @@ test('fiche : armure implantée, armes de cyberbras, grenade, résistances', () 
   assert.equal(rip.base, 11); // DEX 7 + Mêlée 4
   const gren = f.weapons.find(w => w.thrown);
   assert.equal(gren.base, 10); // DEX 7 + Athlétisme 3
+  assert.equal(gren.grenade, 'incendiary');
+  assert.equal(gren.qty, 2);
+  assert.equal(gren.slot, 0);
+  assert.equal(gren.explosive, true);
   assert.equal(f.resist, 8);
   assert.equal(f.cybertech, 5);
 });
@@ -96,4 +100,12 @@ test('grenades spéciales : jet de résistance', () => {
   const ok = resolveBlast({ total: 15, center: { col: 5, row: 5 }, targets, grenade: grenadeById('teargas'), random: seq([v(9)]) });
   assert.equal(ok.results[0].failed, false);
   assert.ok(GRENADES.find(g => g.id === 'smoke').smoke);
+});
+
+test('grenades sur la fiche : type et nombre gardés, valeurs invalides corrigées', () => {
+  const s = normalizeSheet({ weapons: [{ name: 'G', kind: 'thrown', grenade: 'nope', qty: 99 }, { name: 'P', kind: 'handgun', grenade: 'smoke', qty: 3 }] });
+  assert.equal(s.weapons[0].grenade, 'explosive');
+  assert.equal(s.weapons[0].qty, 20);
+  assert.equal(s.weapons[1].grenade, undefined);
+  assert.equal(s.weapons[1].qty, undefined);
 });
