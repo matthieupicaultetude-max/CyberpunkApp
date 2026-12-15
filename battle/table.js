@@ -33,6 +33,10 @@ const loadPositions = map => Object.fromEntries(PLAYERS.map(p => [p, normalizePo
 // État d'affichage propre à l'appareil (zoom, sélection, outil).
 const ui = { view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '' };
 
+// Affichage des décors : réglage propre à l'appareil (clé hors synchro).
+const COVER_VIEW_KEY = 'bt-cover-view';
+const coverShown = () => ui.decor || localStorage.getItem(COVER_VIEW_KEY) !== 'off';
+
 function playerTokens(positions) {
   return PLAYERS.filter(p => positions[p]).map(p => {
     const sheet = loadSheet(p);
@@ -176,7 +180,7 @@ function boardSvg(map, tokens, selectedId, turnId) {
       ${map.image ? `<image href="${map.image}" width="${map.w}" height="${map.h}"/>` : `<rect width="${map.w}" height="${map.h}" fill="#141a1c"/>`}
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="url(#bt-grid)" pointer-events="none"/>
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="${Math.max(1, g.cell * 0.03)}" pointer-events="none"/>
-      <g data-bt-cover>${coverSvg(map)}</g>
+      <g data-bt-cover>${coverShown() ? coverSvg(map) : ''}</g>
       <g data-bt-under>${zonesSvg(map, selected, ui.attack)}</g>
       <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId)).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
@@ -187,7 +191,9 @@ function boardSvg(map, tokens, selectedId, turnId) {
 
 function toolbar(profile, map, positions) {
   const mj = profile === 'mj';
-  const measure = `<button type="button" class="${ui.tool === 'measure' ? 'is-on' : ''}" data-bt-tool="measure" title="Mesurer une distance">📏 Mesurer</button>`;
+  const shown = coverShown();
+  const measure = `<button type="button" class="${ui.tool === 'measure' ? 'is-on' : ''}" data-bt-tool="measure" title="Mesurer une distance">📏 Mesurer</button>
+    <button type="button" class="${shown ? 'is-on' : ''}" data-bt-cover-view aria-pressed="${shown}" title="Afficher ou masquer les décors">${shown ? '👁' : '🙈'} Décors</button>`;
   if (!mj) {
     return `<div class="bt-bar">
       <button type="button" class="${ui.placing ? 'is-on' : ''}" data-bt-place>${positions[profile] ? '📍 Déplacer mon jeton' : '📍 Placer mon jeton'}</button>
@@ -198,7 +204,7 @@ function toolbar(profile, map, positions) {
     <label class="bt-file">🗺 Carte<input type="file" accept="image/*" data-bt-upload hidden></label>
     <button type="button" data-bt-add="npc">+ PNJ</button>
     <button type="button" data-bt-add="marker">+ Repère</button>
-    <button type="button" class="${ui.decor ? 'is-on' : ''}" data-bt-decor>🧱 Décors</button>
+    <button type="button" class="${ui.decor ? 'is-on' : ''}" data-bt-decor title="Poser et modifier les décors">🧱 Poser</button>
     ${measure}
     <button type="button" class="${ui.settings ? 'is-on' : ''}" data-bt-settings>▦ Grille</button>
   </div>
@@ -868,8 +874,16 @@ export function bindBattle(scope = document) {
       return zoomAt(Number(ds.btZoom), r.left + r.width / 2, r.top + r.height / 2);
     }
     if ('btFit' in ds) return fit();
+    if ('btCoverView' in ds) {
+      localStorage.setItem(COVER_VIEW_KEY, coverShown() ? 'off' : 'on');
+      ui.decor = false;
+      ui.brush = '';
+      ui.cover = '';
+      return render();
+    }
     if ('btDecor' in ds) {
       ui.decor = !ui.decor;
+      if (ui.decor) localStorage.setItem(COVER_VIEW_KEY, 'on');
       ui.brush = '';
       ui.tool = '';
       return render();
