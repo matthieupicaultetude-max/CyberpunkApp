@@ -177,3 +177,58 @@
 .bt-cond { display: inline-flex; flex-direction: column; padding: 4px 8px; border: 1px solid #b48cff80; border-radius: 8px; background: #b48cff1a; font-size: 13px; }
 .bt-cond small { opacity: 0.7; font-size: 11px; }
 .bt-condctl button.is-on { border-color: #b48cff; background: #b48cff33; }
+
+/* ---------- Animations (tirs, grenades, impacts, dé) ---------- */
+[data-bt-fx] { pointer-events: none; }
+.bt-fx, .bt-fx * { animation-duration: var(--d); animation-delay: var(--dl); animation-fill-mode: both; animation-timing-function: ease-out; }
+.bt-fx-tracer line { stroke: #fff6c8; stroke-linecap: round; stroke-dasharray: 0.22 1.2; animation-name: bt-tracer; animation-timing-function: linear; filter: drop-shadow(0 0 4px #ffd23d); }
+.bt-fx-tracer.miss line { stroke: #cfd6e0; filter: none; opacity: 0.8; }
+.bt-fx-tracer .flash { fill: #ffd23d; transform-box: fill-box; transform-origin: center; animation-name: bt-flash; }
+@keyframes bt-tracer { from { stroke-dashoffset: 0.22; opacity: 1; } 85% { opacity: 1; } to { stroke-dashoffset: -1; opacity: 0; } }
+@keyframes bt-flash { from { opacity: 1; transform: scale(0.4); } 40% { opacity: 0.9; transform: scale(1.1); } to { opacity: 0; transform: scale(1.4); } }
+.bt-fx-slash path { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 1 1; animation-name: bt-slash; filter: drop-shadow(0 0 5px #ff4d6d); }
+@keyframes bt-slash { from { stroke-dashoffset: 1; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } to { stroke-dashoffset: 0; opacity: 0; } }
+.bt-fx-arcx { animation-name: bt-arc-x; animation-timing-function: linear; }
+.bt-fx-arcy { animation-name: bt-arc-y; }
+.bt-fx-arcy circle { fill: #c8ff3d; stroke: #0b0b0b; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+@keyframes bt-arc-x { from { transform: translateX(0); } to { transform: translateX(var(--dx)); } }
+@keyframes bt-arc-y {
+  0% { transform: translateY(0); animation-timing-function: ease-out; }
+  50% { transform: translateY(calc(var(--dy) / 2 - var(--h))); animation-timing-function: ease-in; }
+  99% { transform: translateY(var(--dy)); opacity: 1; }
+  100% { transform: translateY(var(--dy)); opacity: 0; }
+}
+.bt-fx-boom rect { fill: #ff9f3d; animation-name: bt-boom-area; }
+.bt-fx-boom .b1 { fill: #ff4d1a; transform-box: fill-box; transform-origin: center; animation-name: bt-boom; }
+.bt-fx-boom .b2 { fill: #fff1a8; transform-box: fill-box; transform-origin: center; animation-name: bt-boom; animation-duration: calc(var(--d) * 0.6); }
+.bt-fx-boom.smoke rect, .bt-fx-boom.smoke .b1, .bt-fx-boom.smoke .b2 { fill: #b8c0cc; }
+@keyframes bt-boom { from { transform: scale(0.1); opacity: 0.95; } 45% { opacity: 0.7; } to { transform: scale(1); opacity: 0; } }
+@keyframes bt-boom-area { from { opacity: 0; } 15% { opacity: 0.35; } to { opacity: 0; } }
+.bt-fx-impact .burst { fill: none; stroke: #ff4d6d; stroke-width: 4px; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; animation-name: bt-burst; }
+.bt-fx-impact text { text-anchor: middle; font-family: system-ui, sans-serif; font-weight: 800; fill: #ff4d6d; stroke: #0b0b0b; stroke-width: 3px; paint-order: stroke; vector-effect: non-scaling-stroke; animation-name: bt-float; }
+.bt-fx-impact.miss text { fill: #cfd6e0; }
+@keyframes bt-burst { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes bt-float { from { transform: translateY(6px); opacity: 0; } 15% { transform: translateY(0); opacity: 1; } 70% { opacity: 1; } to { transform: translateY(-22px); opacity: 0; } }
+.bt-tk { transform-box: view-box; }
+@keyframes bt-shake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-5px, 1px); filter: drop-shadow(0 0 6px #ff4d6d); }
+  30% { transform: translate(5px, -1px); }
+  45% { transform: translate(-4px, 0); filter: drop-shadow(0 0 6px #ff4d6d); }
+  60% { transform: translate(3px, 1px); }
+  80% { transform: translate(-1px, 0); }
+}
+@keyframes bt-jolt { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(3px, -2px); } 75% { transform: translate(-2px, 1px); } }
+@keyframes bt-quake {
+  0%, 100% { transform: translate(0, 0); }
+  10% { transform: translate(-8px, 4px); } 25% { transform: translate(7px, -5px); } 40% { transform: translate(-6px, -3px); }
+  55% { transform: translate(5px, 4px); } 70% { transform: translate(-3px, 2px); } 85% { transform: translate(2px, -1px); }
+}
+.bt-die { display: inline-grid; place-items: center; width: 34px; height: 34px; margin: 6px 0 0; border-radius: 9px; background: #c8ff3d; color: #0b0b0b; font: 800 17px/1 ui-monospace, monospace; clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); }
+.bt-die.rolling { animation: bt-roll 0.35s linear infinite; }
+.bt-die.done { animation: bt-land 0.3s ease-out; }
+@keyframes bt-roll { from { transform: rotate(0) scale(0.9); } 50% { transform: rotate(180deg) scale(1.1); } to { transform: rotate(360deg) scale(0.9); } }
+@keyframes bt-land { from { transform: scale(1.35); } to { transform: scale(1); } }
+.bt-reveal { animation: bt-reveal 0.25s ease-out both; }
+@keyframes bt-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bt-fx, .bt-fx *, .bt-tk, .bt-die { animation: none !important; } }
