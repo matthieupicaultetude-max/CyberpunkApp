@@ -66,11 +66,16 @@ function woundOf(hp, maxHp) {
 export function fromSheet(id, sheet, color) {
   const d = derived(sheet);
   const wound = woundOf(sheet.hp, d.maxHp);
-  const weapons = sheet.weapons.map((weapon, i) => {
+  const weapons = sheet.weapons.flatMap((weapon, i) => {
+    if (weapon.kind === 'thrown') {
+      // Grenade équipée sur la fiche : DEX + Athlétisme, type fixé, une de moins à chaque lancer.
+      const base = buildCheck(sheet, { type: 'attack', weapon: i }).base;
+      return [{ name: weapon.name || 'Grenade', kind: 'grenade', damage: weapon.damage, base, thrown: true, grenade: weapon.grenade, qty: weapon.qty, slot: i }];
+    }
     const kind = weaponKind(weapon.kind);
     const check = buildCheck(sheet, { type: 'attack', weapon: i });
     const auto = kind?.autofire ? buildCheck(sheet, { type: 'attack', weapon: i, mode: 'autofire' }).base : null;
-    return { name: weapon.name || 'Arme', kind: kind?.id || 'handgun', damage: weapon.damage, base: check.base, ...(auto !== null ? { autofire: auto } : {}) };
+    return [{ name: weapon.name || 'Arme', kind: kind?.id || 'handgun', damage: weapon.damage, base: check.base, ...(auto !== null ? { autofire: auto } : {}) }];
   });
   const fx = cyberEffects(sheet.cyberware);
   const pain = fx.painEditor && wound.level === 'serious' ? 2 : 0; // l'éditeur de douleur annule le malus de blessure grave
@@ -81,7 +86,6 @@ export function fromSheet(id, sheet, color) {
   }
   const brawl = buildCheck(sheet, { type: 'attack', kind: 'brawl' }).base;
   weapons.push({ name: 'Mains nues', kind: 'brawl', damage: brawlDamage(sheet.stats.BODY || 0), base: brawl });
-  weapons.push(thrownGrenade(buildCheck(sheet, { type: 'skill', id: 'athletics' }).base));
   for (const x of weapons) {
     if (isExplosive(x.kind)) x.explosive = true;
     if (pain) {

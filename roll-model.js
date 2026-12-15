@@ -11,6 +11,7 @@ export const WEAPON_KINDS = [
   { id: 'assault', label: 'Fusil d’assaut', skill: 'shoulderarms', range: 3, ranged: true, autofire: { row: 1, cap: 4 } },
   { id: 'sniper', label: 'Fusil de précision', skill: 'shoulderarms', range: 4, ranged: true },
   { id: 'bow', label: 'Arc / arbalète', skill: 'archery', range: 5, ranged: true },
+  { id: 'thrown', label: 'Grenade (lancer)', skill: 'athletics', stat: 'DEX', range: 6, ranged: true },
   { id: 'grenade', label: 'Lance-grenades', skill: 'heavyweapons', range: 6, ranged: true },
   { id: 'rocket', label: 'Lance-roquettes', skill: 'heavyweapons', range: 7, ranged: true },
   { id: 'melee', label: 'Arme de mêlée', skill: 'melee', ranged: false },
@@ -97,7 +98,7 @@ export function buildCheck(sheet, action, options = {}) {
       kind = weaponKind(action.kind || weapon?.kind);
       const autofire = action.mode === 'autofire' && kind?.autofire;
       const skillId = autofire ? 'autofire' : kind?.skill || 'handgun';
-      const attackStat = kind && !kind.ranged ? 'DEX' : 'REF';
+      const attackStat = kind?.stat || (kind && !kind.ranged ? 'DEX' : 'REF');
       const skill = skillById(skillId);
       label = `Attaque${weapon?.name ? ' — ' + weapon.name : ''}${autofire ? ' (tir automatique)' : ''}`;
       parts = [

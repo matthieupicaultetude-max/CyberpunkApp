@@ -3,6 +3,7 @@
 // le MJ voit et peut corriger les fiches des joueurs en direct.
 import './red-sheet.css';
 import { WEAPON_KINDS } from './roll-model.js';
+import { GRENADES, grenadeById } from './battle/gear.js';
 import { ROLES, SKILL_GROUPS, STATS, derived, maxHp, normalizeSheet, rollCheck, skillBase, woundState } from './red-rules.js';
 
 export const sheetKey = player => `fia-red-sheet-${player}`;
@@ -148,13 +149,19 @@ function listView(sheet) {
         ${sheet.weapons
           .map(
             (w, i) => `<div class="red-row">
-          ${txt(`weapons.${i}.name`, w.name, 'maxlength="60" aria-label="Arme"')}
+          ${w.kind === 'thrown'
+            ? `<select data-path="weapons.${i}.grenade" aria-label="Type de grenade">${GRENADES.map(g => `<option value="${g.id}" ${g.id === w.grenade ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`
+            : txt(`weapons.${i}.name`, w.name, 'maxlength="60" aria-label="Arme"')}
           <select data-path="weapons.${i}.kind" aria-label="Type d’arme"><option value="">—</option>${WEAPON_KINDS.map(
             k => `<option value="${k.id}" ${k.id === w.kind ? 'selected' : ''}>${esc(k.label)}</option>`
           ).join('')}</select>
-          ${txt(`weapons.${i}.damage`, w.damage, 'maxlength="20" placeholder="3d6" aria-label="Dégâts"')}
+          ${w.kind === 'thrown'
+            ? `<input value="${esc(w.damage || '—')}" readonly tabindex="-1" aria-label="Dégâts">
+          <input value="1" readonly tabindex="-1" aria-label="Cadence de tir">
+          ${num(`weapons.${i}.qty`, w.qty, 'min="0" max="20" aria-label="Nombre de grenades"')}`
+            : `${txt(`weapons.${i}.damage`, w.damage, 'maxlength="20" placeholder="3d6" aria-label="Dégâts"')}
           ${txt(`weapons.${i}.rof`, w.rof, 'maxlength="6" placeholder="2" aria-label="Cadence de tir"')}
-          ${txt(`weapons.${i}.ammo`, w.ammo, 'maxlength="20" aria-label="Munitions"')}
+          ${txt(`weapons.${i}.ammo`, w.ammo, 'maxlength="20" aria-label="Munitions"')}`}
           ${txt(`weapons.${i}.notes`, w.notes, 'maxlength="200" aria-label="Notes"')}
           <button type="button" class="red-remove" data-remove="weapons" data-index="${i}" aria-label="Retirer l’arme">×</button>
         </div>`
@@ -162,6 +169,7 @@ function listView(sheet) {
           .join('')}
       </div>
       <button type="button" class="text-button" data-add="weapons">+ Ajouter une arme</button>
+      <button type="button" class="text-button" data-add-grenade>+ Grenade</button>
     </div>
     <div>
       <h3>Cyberware</h3>
@@ -271,6 +279,12 @@ export function bindRedSheets(scope = document) {
   return () => stops.forEach(stop => stop());
 }
 
+/** Grenade à lancer de la fiche : nom et dégâts selon le type. */
+const grenadeWeapon = (id, qty = 1) => {
+  const g = grenadeById(id);
+  return { name: `Grenade ${g.name.toLowerCase()}`, kind: 'thrown', grenade: g.id, damage: g.damage || '', rof: '1', qty: qty ?? 1, notes: g.note || g.effect || '' };
+};
+
 function bindOne(form) {
   const player = form.dataset.redSheet;
   const title = form.dataset.title;
@@ -316,6 +330,10 @@ function bindOne(form) {
       // Nouvelle EMP de base : l'Humanité suit le nouveau maximum.
       if (el.dataset.path === 'stats.EMP') sheet.humanity += (sheet.stats.EMP - before) * 10;
       if (el.dataset.path === 'stats.LUCK') sheet.luck = sheet.stats.LUCK;
+      // Grenade : le nom et les dégâts suivent le type choisi.
+      const g = /^weapons\.(\d+)\.(grenade|kind)$/.exec(el.dataset.path);
+      const w = g && sheet.weapons[Number(g[1])];
+      if (w?.kind === 'thrown') Object.assign(w, grenadeWeapon(w.grenade, w.qty));
     });
   });
 
@@ -342,6 +360,7 @@ function bindOne(form) {
         sheet[add.dataset.add].push(add.dataset.add === 'weapons' ? { name: 'Nouvelle arme' } : { name: 'Nouvel implant' })
       );
     }
+    if (event.target.closest('[data-add-grenade]')) return update(sheet => sheet.weapons.push(grenadeWeapon('explosive', 1)));
     const remove = event.target.closest('[data-remove]');
     if (remove) return update(sheet => sheet[remove.dataset.remove].splice(Number(remove.dataset.index), 1));
     const roll = event.target.closest('[data-roll-stat], [data-roll-skill]');

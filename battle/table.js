@@ -338,7 +338,7 @@ function fighterCard(profile, t) {
     ? `<div class="bt-hpctl"><button type="button" data-bt-hp="-5">−5</button><button type="button" data-bt-hp="-1">−1</button><button type="button" data-bt-hp="1">+1</button><button type="button" data-bt-hp="reset">PV max</button></div>`
     : '';
   const weapons = mine
-    ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${wp.explosive ? '🧨 ' : wp.cyber ? '⚙ ' : ''}${esc(wp.name)}</b><small>${esc(wp.damage)} · base ${wp.base}</small></button>`).join('')}</div>`
+    ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${wp.explosive ? '🧨 ' : wp.cyber ? '⚙ ' : ''}${esc(wp.name)}</b><small>${wp.qty !== undefined ? `×${wp.qty} · ` : ''}${esc(wp.damage)} · base ${wp.base}</small></button>`).join('')}</div>`
     : '';
   const cyber = !secret && f.cyber?.length ? `<small class="bt-cyber">⚙ ${f.cyber.map(esc).join(' · ')}</small>` : '';
   return `<div class="bt-card">
@@ -382,12 +382,13 @@ function coverCard(profile, c) {
 /** Grenade ou lance-grenades : on vise une case, l'explosion touche 5 × 5 cases (10 × 10 m). */
 function blastCard(tokens, from, weapon) {
   const a = ui.attack;
-  const grenadeSel = weapon.kind === 'grenade'
+  const grenadeSel = weapon.kind === 'grenade' && !weapon.grenade
     ? `<select data-bt-grenade aria-label="Type de grenade">${GRENADES.map(g => `<option value="${g.id}" ${g.id === a.grenade ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`
     : '';
-  const g = grenadeById(weapon.kind === 'grenade' ? a.grenade : 'explosive');
+  const g = grenadeById(weapon.grenade || (weapon.kind === 'grenade' ? a.grenade : 'explosive'));
   const info = `<small>${esc(g.note || g.effect)}${g.check ? ` · jet de ${g.check === 'resist' ? 'Résistance' : 'Cybertech'} DD ${g.dv}` : ''}</small>`;
-  const top = `<strong>🧨 ${esc(weapon.name)}</strong><span>${weapon.thrown ? 'DEX + Athlétisme' : 'Base'} ${weapon.base} · DD du lance-grenades${weapon.thrown ? ' · 25 m max' : ''}</span>${grenadeSel}${info}`;
+  const top = `<strong>🧨 ${esc(weapon.name)}${weapon.qty !== undefined ? ` ×${weapon.qty}` : ''}</strong><span>${weapon.thrown ? 'DEX + Athlétisme' : 'Base'} ${weapon.base} · DD du lance-grenades${weapon.thrown ? ' · 25 m max' : ''}</span>${grenadeSel}${info}`;
+  if (weapon.qty === 0 && !a.result) return `<div class="bt-attack">${top}<p class="bt-warn">Plus de grenade de ce type sur la fiche.</p><button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
   if (!a.cell) return `<div class="bt-attack">${top}<small>Touchez la case visée. L'explosion couvre 5 × 5 cases.</small><button type="button" class="bt-link" data-bt-cancel>Annuler</button></div>`;
   const p = blastFor(from, a);
   const hit = tokens.filter(t => t.fighter && inBlast(a.cell, t));
@@ -747,7 +748,7 @@ export function bindBattle(scope = document) {
   const fireBlast = (map, from) => {
     const a = ui.attack;
     const preview = blastFor(from, a);
-    if (!preview.ok) return;
+    if (!preview.ok || preview.weapon.qty === 0) return;
     const st = loadInit();
     if (st.active && st.order.some(e => e.id === from.id)) {
       if (turnOf(st) !== from.id || !st.turn?.action) return render();
@@ -758,12 +759,19 @@ export function bindBattle(scope = document) {
     const total = preview.base + roll + extra;
     const hit = total > preview.dv;
     const center = hit ? a.cell : scatter(a.cell);
-    const grenade = grenadeById(preview.weapon.kind === 'grenade' ? a.grenade : 'explosive');
+    const grenade = grenadeById(preview.weapon.grenade || (preview.weapon.kind === 'grenade' ? a.grenade : 'explosive'));
     const targets = allTokens(map, loadPositions(map), 'mj').filter(t => t.fighter);
     const blast = resolveBlast({ total, center, targets, cover: map.cover, grenade, damage: grenade.damage ? preview.weapon.kind === 'rocket' ? preview.weapon.damage || '8d6' : grenade.damage : '' });
     blast.center = center;
     const text = `${preview.base} + d10 (${roll}${extra ? (extra > 0 ? ' +' : ' ') + extra : ''}) = ${total} contre DD ${preview.dv}${hit ? '' : ' · dévie'}`;
     ui.attack = { ...a, result: { hit, text, blast, applied: false } };
+    if (preview.weapon.slot !== undefined && PLAYERS.includes(from.id)) {
+      // Une grenade de moins sur la fiche du joueur.
+      const sheet = loadSheet(from.id);
+      const w = sheet.weapons[preview.weapon.slot];
+      if (w?.kind === 'thrown') w.qty = Math.max(0, (w.qty || 0) - 1);
+      localStorage.setItem(sheetKey(from.id), JSON.stringify(normalizeSheet(sheet)));
+    }
     const names = blast.results.filter(x => x.hpLoss).map(x => `${targets.find(t => t.id === x.id)?.label} −${x.hpLoss}`).join(', ');
     const log = [{ who: from.label, label: `🧨 ${preview.weapon.name} (${grenade.name})`, detail: `${text}${blast.damage ? ` · ${blast.damage} dégâts` : ''}${names ? ` · ${names}` : ''}`, outcome: hit ? 'réussite' : 'échec', at: Date.now() }, ...readLog()].slice(0, 40);
     localStorage.setItem(LOG_KEY, JSON.stringify(log));

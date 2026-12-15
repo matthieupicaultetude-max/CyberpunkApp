@@ -209,7 +209,11 @@ export function packageLines(role) {
 }
 
 export const pickOf = (draft, group, i) => Number(draft.picks?.[`${group}.${i}`]) || 0;
-export const labelOf = entry => (entry.startsWith('w:') ? WEAPONS[entry.slice(2)]?.name || entry : entry);
+export const labelOf = entry => {
+  if (!entry.startsWith('w:')) return entry;
+  const w = WEAPONS[entry.slice(2)];
+  return w ? `${w.name}${w.qty > 1 ? ` ×${w.qty}` : ''}` : entry;
+};
 
 export function resolveGear(draft) {
   if (draft.method === 'complete') return { weapons: [], gear: [], cyberware: [], loss: 0, cash: COMPLETE_CASH + COMPLETE_FASHION };

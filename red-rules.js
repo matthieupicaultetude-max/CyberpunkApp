@@ -1,4 +1,7 @@
 // Règles de base de Cyberpunk RED utilisées par la fiche (pures, testées sans navigateur).
+import { GRENADES } from './battle/gear.js';
+
+const GRENADE_IDS = GRENADES.map(g => g.id);
 
 export const STATS = [
   ['INT', 'Intelligence'],
@@ -118,7 +121,7 @@ export const SKILL_GROUPS = [
 export const SKILLS = SKILL_GROUPS.flatMap(([, skills]) => skills);
 
 // Types d'arme reconnus par l'assistant de jet (voir roll-model.js).
-export const WEAPON_KIND_IDS = ['handgun', 'smg', 'shotgun', 'assault', 'sniper', 'bow', 'grenade', 'rocket', 'melee', 'brawl', 'martial'];
+export const WEAPON_KIND_IDS = ['handgun', 'smg', 'shotgun', 'assault', 'sniper', 'bow', 'thrown', 'grenade', 'rocket', 'melee', 'brawl', 'martial'];
 
 const clampInt = (value, min, max, fallback) => {
   const n = Math.trunc(Number(value));
@@ -231,6 +234,8 @@ export function normalizeSheet(input) {
       rof: text(w?.rof, 6),
       ammo: text(w?.ammo, 20),
       notes: text(w?.notes, 200),
+      // Grenade à lancer : type (munitions spéciales p. 344-346) et nombre restant.
+      ...(w?.kind === 'thrown' ? { grenade: GRENADE_IDS.includes(w?.grenade) ? w.grenade : 'explosive', qty: clampInt(w?.qty, 0, 20, 1) } : {}),
     })),
     cyberware: (Array.isArray(input.cyberware) ? input.cyberware : []).slice(0, 30).map(c => ({
       name: text(c?.name, 60),

@@ -14,6 +14,8 @@ export const CATEGORIES = [
 
 // [id, nom, prix, détails]
 const W = (id, name, price, kind, damage, rof, note = '') => ({ id, cat: 'armes', name, price, weapon: { kind, damage, rof }, note });
+// Grenade à lancer (p. 344-346) : s'ajoute aux armes de la fiche, empilée par type.
+const T = (id, grenade, name, price, damage = '') => ({ id, cat: 'armes', name, price, weapon: { kind: 'thrown', grenade, damage, rof: '1' }, note: 'Usage unique' });
 const A = (id, name, price, sp, note = '') => ({ id, cat: 'armures', name, price, sp, note });
 const C = (id, name, price, hum, note = '') => ({ id, cat: 'cyber', name, price, hum, note });
 const G = (cat, id, name, price, note = '') => ({ id, cat, name, price, note });
@@ -34,11 +36,16 @@ export const ITEMS = [
   W('bow', 'Arc ou arbalète', 100, 'bow', '4d6', '1'),
   W('glauncher', 'Lance-grenades', 500, 'grenade', '6d6', '1', 'Explosif'),
   W('rlauncher', 'Lance-roquettes', 500, 'rocket', '8d6', '1', 'Explosif'),
-  W('grenade', 'Grenade explosive', 100, 'grenade', '6d6', '1', 'Usage unique'),
-  G('armes', 'flashbang', 'Grenade flashbang', 100, 'Usage unique'),
-  G('armes', 'teargas', 'Grenade lacrymogène', 50, 'Usage unique'),
-  G('armes', 'smoke', 'Grenade fumigène', 50, 'Usage unique'),
-  G('armes', 'empgrenade', 'Grenade IEM', 500, 'Usage unique'),
+  T('grenade', 'explosive', 'Grenade explosive', 100, '6d6'),
+  T('flashbang', 'flashbang', 'Grenade flashbang', 100),
+  T('teargas', 'teargas', 'Grenade lacrymogène', 50),
+  T('smoke', 'smoke', 'Grenade fumigène', 50),
+  T('empgrenade', 'emp', 'Grenade IEM', 500),
+  T('apgrenade', 'armorpiercing', 'Grenade perforante', 100, '6d6'),
+  T('incgrenade', 'incendiary', 'Grenade incendiaire', 100, '6d6'),
+  T('poisongrenade', 'poison', 'Grenade poison', 100),
+  T('sleepgrenade', 'sleep', 'Grenade somnifère', 500),
+  T('biogrenade', 'biotoxin', 'Grenade biotoxine', 500),
 
   G('munitions', 'ammo', 'Munitions basiques ×10', 10, 'Balles, cartouches ou flèches'),
   G('munitions', 'ammo-ap', 'Munitions perforantes ×10', 100),

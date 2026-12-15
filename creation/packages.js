@@ -41,6 +41,9 @@ export const WEAPONS = {
   shotgun: { name: 'Fusil à pompe', kind: 'shotgun', damage: '5d6', rof: '1' },
   lmelee: { name: 'Arme de mêlée légère', kind: 'melee', damage: '1d6', rof: '2' },
   hmelee: { name: 'Arme de mêlée lourde', kind: 'melee', damage: '3d6', rof: '2' },
+  flashbang: { name: 'Grenade flashbang', kind: 'thrown', grenade: 'flashbang', damage: '', rof: '1', qty: 1 },
+  teargas2: { name: 'Grenade lacrymogène', kind: 'thrown', grenade: 'teargas', damage: '', rof: '1', qty: 2 },
+  smoke2: { name: 'Grenade fumigène', kind: 'thrown', grenade: 'smoke', damage: '', rof: '1', qty: 2 },
 };
 
 // Toutes les armures de départ : Armorjack léger, tête et corps, PA 11.
@@ -50,14 +53,14 @@ export const COMPLETE_CASH = 2550;
 export const COMPLETE_FASHION = 800;
 
 export const WEAPON_PACKAGES = {
-  Rockerboy: ['w:vhpistol', 'Munitions pistolet très lourd ×50', 'w:hmelee|Grenade flashbang', 'Grenades lacrymogènes ×2'],
+  Rockerboy: ['w:vhpistol', 'Munitions pistolet très lourd ×50', 'w:hmelee|w:flashbang', 'w:teargas2'],
   Solo: ['w:assault', 'w:vhpistol', 'w:hmelee|Bouclier pare-balles', 'Munitions pistolet très lourd ×30', 'Munitions fusil ×70'],
   Netrunner: ['w:vhpistol', 'Munitions pistolet très lourd ×30'],
-  Tech: ['w:shotgun|w:assault', 'Cartouches ×100|Munitions fusil ×100', 'Grenade flashbang'],
-  Medtech: ['w:shotgun|w:assault', 'Munitions ×100', 'Munitions incendiaires ×10', 'Grenades fumigènes ×2', 'Bouclier pare-balles'],
+  Tech: ['w:shotgun|w:assault', 'Cartouches ×100|Munitions fusil ×100', 'w:flashbang'],
+  Medtech: ['w:shotgun|w:assault', 'Munitions ×100', 'Munitions incendiaires ×10', 'w:smoke2', 'Bouclier pare-balles'],
   Media: ['w:hpistol|w:vhpistol', 'Munitions de pistolet ×50'],
   Exec: ['w:vhpistol', 'Munitions pistolet très lourd ×50'],
-  Lawman: ['w:assault|w:shotgun', 'w:hpistol', 'Munitions ×100', 'Munitions pistolet lourd ×30', 'Bouclier pare-balles|Grenades fumigènes ×2'],
+  Lawman: ['w:assault|w:shotgun', 'w:hpistol', 'Munitions ×100', 'Munitions pistolet lourd ×30', 'Bouclier pare-balles|w:smoke2'],
   Fixer: ['w:hpistol|w:vhpistol', 'w:hpistol|w:vhpistol', 'w:lmelee', 'Munitions de pistolet ×100'],
   Nomad: ['w:hpistol|w:vhpistol', 'Munitions de pistolet ×100', 'w:hmelee|w:hpistol'],
 };

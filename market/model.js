@@ -111,7 +111,12 @@ export function buy({ sheet, buys, market, allBuys, itemId, now = Date.now() }) 
   if ((sheet.eurodollars || 0) < item.price) return { error: 'Pas assez d’eurodollars.' };
   const next = structuredClone(sheet);
   next.eurodollars -= item.price;
-  if (item.weapon) {
+  const stack = item.weapon?.kind === 'thrown' && next.weapons.find(w => w.kind === 'thrown' && w.grenade === item.weapon.grenade);
+  if (stack) {
+    stack.qty = Math.min(20, (stack.qty || 0) + 1);
+  } else if (item.weapon?.kind === 'thrown') {
+    next.weapons.push({ name: item.name, kind: 'thrown', grenade: item.weapon.grenade, damage: item.weapon.damage, rof: '1', qty: 1, notes: '' });
+  } else if (item.weapon) {
     next.weapons.push({ name: item.name, kind: item.weapon.kind, damage: item.weapon.damage, rof: item.weapon.rof, ammo: '', notes: item.note || '' });
   } else if (item.cat === 'cyber') {
     next.cyberware.push({ name: item.name, humanityLoss: item.hum, notes: item.note || '' });
