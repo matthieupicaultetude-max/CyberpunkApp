@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { endTurn, holdTriggers, normalizeCombat, run, spendAction, spendMove, startCombat, currentId } from '../battle/turn.js';
+
+const seq = values => { let i = 0; return () => values[i++ % values.length]; };
+const fighters = {
+  a: { id: 'a', ref: 8, move: 5, hp: 40 },
+  b: { id: 'b', ref: 6, move: 4, hp: 20 },
+  c: { id: 'c', ref: 5, move: 3, hp: 0 },
+};
+
+test('lancer le combat : ordre et premier tour', () => {
+  const s = startCombat(Object.values(fighters), seq([0.45]));
+  assert.equal(s.active, true);
+  assert.deepEqual(s.order.map(e => e.id), ['a', 'b', 'c']);
+  assert.deepEqual(s.turn, { id: 'a', moveLeft: 5, action: 1, ran: false });
+});
+
+test('mouvement, course, action', () => {
+  let s = startCombat(Object.values(fighters), seq([0.45]));
+  const m = spendMove(s, 3);
+  assert.equal(m.ok, true);
+  assert.equal(m.state.turn.moveLeft, 2);
+  assert.equal(spendMove(m.state, 3).ok, false);
+  s = run(m.state, 5);
+  assert.deepEqual([s.turn.moveLeft, s.turn.action, s.turn.ran], [7, 0, true]);
+  assert.equal(spendAction(s).ok, false);
+});
+
+test('fin du tour : posture, suivant debout, nouveau round', () => {
+  let s = startCombat(Object.values(fighters), seq([0.45]));
+  s = endTurn(s, fighters, { kind: 'hold', weapon: 1 });
+  assert.equal(currentId(s), 'b');
+  assert.deepEqual(s.stances.a, { kind: 'hold', weapon: 1 });
+  s = endTurn(s, fighters, { kind: 'cover' });
+  assert.equal(currentId(s), 'a');
+  assert.equal(s.round, 2);
+  assert.equal(s.stances.a, undefined);
+  assert.deepEqual(s.stances.b, { kind: 'cover' });
+});
+
+test('tenir une ligne demande une action', () => {
+  let s = startCombat(Object.values(fighters), seq([0.45]));
+  s = spendAction(s).state;
+  s = endTurn(s, fighters, { kind: 'hold', weapon: 0 });
+  assert.equal(s.stances.a, undefined);
+});
+
+test('normalisation', () => {
+  const s = normalizeCombat({ active: true, order: [{ id: 'x', init: 12, ref: 6 }], stances: { x: { kind: 'hold', weapon: 2 }, y: { kind: 'cover' }, x2: { kind: 'zz' } }, turn: { id: 'x', moveLeft: 4, action: 1 } });
+  assert.deepEqual(s.stances, { x: { kind: 'hold', weapon: 2 } });
+  assert.equal(normalizeCombat({ active: true, order: [] }).active, false);
+});
+
+test('ligne tenue traversée, sauf derrière un décor', () => {
+  const gun = { name: 'Pistolet', kind: 'handgun', damage: '3d6', base: 12 };
+  const holder = { id: 'n1', col: 10, row: 0, fighter: { hp: 20, weapons: [gun] } };
+  const mover = { id: 'j1', player: 'j1', col: 0, row: 5, fighter: { hp: 30, evasion: 6, ref: 6 } };
+  const state = { stances: { n1: { kind: 'hold', weapon: 0 } } };
+  const t = holdTriggers(state, [holder, mover], mover, { col: 4, row: 5 }, []);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].holder, 'n1');
+  const wall = [0, 1, 2, 3, 4, 5, 6].map(r => ({ id: `w${r}`, type: 'steel-thick', col: 8, row: r, hp: 50 }));
+  assert.equal(holdTriggers(state, [holder, mover], mover, { col: 4, row: 5 }, wall).length, 0);
+  // un allié ne déclenche pas
+  assert.equal(holdTriggers(state, [holder, { ...mover, player: undefined }], { ...mover, player: undefined }, { col: 4, row: 5 }, []).length, 0);
+});
