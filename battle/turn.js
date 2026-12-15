@@ -18,7 +18,7 @@ export function normalizeCombat(input) {
   const base = normalizeInit(input);
   const ids = new Set(base.order.map(e => e.id));
   const t = input?.turn;
-  const turn = t && typeof t.id === 'string' ? { id: t.id.slice(0, 20), moveLeft: int(t.moveLeft, 0, 99, 0), action: int(t.action, 0, 1, 1), ran: !!t.ran, ...(t.slowed ? { slowed: true } : {}) } : null;
+  const turn = t && typeof t.id === 'string' ? { id: t.id.slice(0, 20), moveLeft: int(t.moveLeft, 0, 99, 0), action: int(t.action, 0, 1, 1), ran: !!t.ran, attacks: int(t.attacks, 0, 1, 0), ...(t.slowed ? { slowed: true } : {}) } : null;
   const stances = {};
   for (const [id, s] of Object.entries(input?.stances || {})) {
     if (!ids.has(id) || !STANCES.includes(s?.kind)) continue;
@@ -93,7 +93,7 @@ export function startTurn(state, fighters) {
   const slowed = { ...state.slowed };
   const noMove = !!slowed[id];
   delete slowed[id];
-  return { ...state, stances, slowed, turn: id ? { id, moveLeft: noMove ? 0 : f?.move || 0, action: 1, ran: false, ...(noMove ? { slowed: true } : {}) } : null };
+  return { ...state, stances, slowed, turn: id ? { id, moveLeft: noMove ? 0 : f?.move || 0, action: 1, ran: false, attacks: 0, ...(noMove ? { slowed: true } : {}) } : null };
 }
 
 /** Lance le combat : initiative REF + 1d10 pour tous les personnages, premier tour. */
@@ -160,6 +160,19 @@ export function spendMove(state, cells) {
 export function run(state, move) {
   if (!state.turn?.action) return state;
   return { ...state, turn: { ...state.turn, action: 0, ran: true, moveLeft: state.turn.moveLeft + move } };
+}
+
+/**
+ * Attaque (p. 169-171) : une attaque de CdT 2 (« rapide ») n'utilise que la moitié de l'action, il reste une
+ * 2ᵉ attaque rapide, avec la même arme ou une autre de CdT 2. Les autres attaques prennent toute l'action.
+ */
+export const canAttack = (state, quick) => !!state.turn && (state.turn.action > 0 || (quick && state.turn.attacks > 0));
+export function spendAttack(state, quick) {
+  const t = state.turn;
+  if (!t) return { ok: false, state };
+  if (quick && t.attacks > 0) return { ok: true, state: { ...state, turn: { ...t, attacks: 0 } } };
+  if (!t.action) return { ok: false, state };
+  return { ok: true, state: { ...state, turn: { ...t, action: 0, attacks: quick ? 1 : 0 } } };
 }
 
 export function spendAction(state) {

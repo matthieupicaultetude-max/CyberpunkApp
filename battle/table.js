@@ -5,10 +5,10 @@ import { normalizeSheet } from '../red-rules.js';
 import { LOG_KEY, readLog } from '../roll-assistant.js';
 import { weaponKind } from '../roll-model.js';
 import {
-  NPC_PRESETS, attackPreview, attackSummary, blastPreview, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
+  NPC_PRESETS, attackPreview, quickAttack, attackSummary, blastPreview, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
   presetById, rangeRings, resolveAttack,
 } from './combat.js';
-import { CONDITIONS, addCondition, addSmoke, boost, canAct, conditionsOf, currentId as turnOf, endTurn, hasCondition, removeCondition, wake, extinguish, holdTriggers, ignite, inSmoke, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
+import { CONDITIONS, addCondition, addSmoke, boost, canAct, canAttack, spendAttack, conditionsOf, currentId as turnOf, endTurn, hasCondition, removeCondition, wake, extinguish, holdTriggers, ignite, inSmoke, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
 import { AIMS, GRENADES, blastCells, grenadeById, inBlast, resolveBlast, scatter } from './gear.js';
 import { lineCells } from './cover.js';
 import { loadNPCs } from '../npc-ui.js';
@@ -287,12 +287,21 @@ function palette() {
   return `<div class="bt-palette">${COVER_TYPES.map(chip).join('')}<button type="button" class="bt-chip erase ${ui.brush === 'erase' ? 'is-on' : ''}" data-bt-brush="erase"><i></i><b>Gomme</b></button></div>`;
 }
 
-/** En combat : on attaque pendant son tour, une fois (l'action). Hors combat : simulation libre. */
-function fireLocked(from) {
+/**
+ * En combat : on attaque pendant son tour, avec son action ; une arme de CdT 2 permet deux attaques simples
+ * (même arme ou une autre de CdT 2). Hors combat : simulation libre.
+ */
+function fireLocked(from, weapon, mode) {
   const st = loadInit();
   if (!st.active || !st.order.some(e => e.id === from.id)) return '';
   if (turnOf(st) !== from.id) return 'Pas son tour';
-  return st.turn?.action ? '' : 'Action utilisée';
+  if (canAttack(st, quickAttack(weapon, mode))) return '';
+  return st.turn?.attacks ? '2ᵉ attaque : arme de CdT 2, tir simple' : 'Action utilisée';
+}
+/** Libellé du bouton d'attaque : « 2ᵉ attaque » quand il reste le second tir d'une CdT 2. */
+function fireLabel(from, fallback) {
+  const st = loadInit();
+  return st.active && turnOf(st) === from.id && !st.turn?.action && st.turn?.attacks ? '2ᵉ attaque' : fallback;
 }
 
 function attackCard(tokens) {
@@ -325,7 +334,7 @@ function attackCard(tokens) {
     <span>${esc(weapon.name)} · ${esc(p.mode === 'autofire' ? '2d6 × marge' : weapon.damage)} · ${where}</span>${modes}
     ${shield}${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}${p.blind ? '<p class="bt-cover-note">🙈 Aveuglé : −2.</p>' : ''}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
     ${res}
-    <div class="bt-actions">${fireLocked(from) ? `<span class="bt-locked">${esc(fireLocked(from))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Attaquer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
+    <div class="bt-actions">${fireLocked(from, weapon, a.mode) ? `<span class="bt-locked">${esc(fireLocked(from, weapon, a.mode))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${fireLabel(from, r ? 'Relancer' : 'Attaquer')}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
   </div>`;
 }
 
@@ -358,7 +367,7 @@ function fighterCard(profile, t) {
   const weapons = mine && asleep
     ? '<p class="bt-warn">💤 Inconscient : ne peut ni agir ni se déplacer.</p>'
     : mine
-    ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${wp.explosive ? '🧨 ' : wp.cyber ? '⚙ ' : ''}${esc(wp.name)}</b><small>${wp.qty !== undefined ? `×${wp.qty} · ` : ''}${esc(wp.damage)} · base ${wp.base}</small></button>`).join('')}</div>`
+    ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${wp.explosive ? '🧨 ' : wp.cyber ? '⚙ ' : ''}${esc(wp.name)}</b><small>${wp.qty !== undefined ? `×${wp.qty} · ` : ''}${esc(wp.damage)} · base ${wp.base}${wp.rof > 1 ? ' · CdT 2' : ''}</small></button>`).join('')}</div>`
     : '';
   const cyber = !secret && f.cyber?.length ? `<small class="bt-cyber">⚙ ${f.cyber.map(esc).join(' · ')}</small>` : '';
   return `<div class="bt-card">
@@ -421,7 +430,7 @@ function blastCard(tokens, from, weapon) {
     <div class="bt-odds"><span>Lancer <b>${p.base} + d10</b></span><span>contre <b>DD ${p.dv}</b></span></div>
     <small>Dans la zone : ${hit.length ? hit.map(t => esc(t.label)).join(', ') : 'personne'}. REF 8+ peut esquiver hors de la zone.</small>
     ${res}
-    <div class="bt-actions">${fireLocked(from) ? `<span class="bt-locked">${esc(fireLocked(from))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Lancer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
+    <div class="bt-actions">${fireLocked(from, weapon, 'single') ? `<span class="bt-locked">${esc(fireLocked(from, weapon, 'single'))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Lancer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
   </div>`;
 }
 
@@ -533,7 +542,8 @@ function hud(profile, init, byId) {
   const mine = profile === 'mj' || init.turn.id === profile;
   const who = t ? `<span class="bt-hud-who" style="--c:${t.color}">Tour de <b>${esc(t.label)}</b></span>` : '<span class="bt-hud-who">Tour d’un PNJ</span>';
   const { action, moveLeft } = init.turn;
-  const pips = `<span class="bt-pip ${action ? 'on' : 'off'}">🎯 Action ${action}/1</span><span class="bt-pip ${moveLeft ? 'on' : 'off'}">👣 ${moveLeft} case${moveLeft > 1 ? 's' : ''} · ${moveLeft * 2} m</span>`;
+  const second = !action && init.turn.attacks > 0;
+  const pips = `<span class="bt-pip ${action || second ? 'on' : 'off'}" ${second ? 'title="CdT 2 : une seconde attaque simple avec une arme de CdT 2"' : ''}>🎯 ${second ? '2ᵉ attaque (CdT 2)' : `Action ${action}/1`}</span><span class="bt-pip ${moveLeft ? 'on' : 'off'}">👣 ${moveLeft} case${moveLeft > 1 ? 's' : ''} · ${moveLeft * 2} m</span>`;
   if (!mine || !t) return `<div class="bt-hud">${who}${pips}</div>`;
   if (ui.ending) {
     const weapons = t.fighter.weapons.map((w, i) => `<option value="${i}">${esc(w.name)}</option>`).join('');
@@ -774,8 +784,9 @@ export function bindBattle(scope = document) {
     if (!preview.ok || preview.weapon.qty === 0) return;
     const st = loadInit();
     if (st.active && st.order.some(e => e.id === from.id)) {
-      if (turnOf(st) !== from.id || !st.turn?.action) return render();
-      saveInit(spendAction(st).state);
+      const quick = quickAttack(preview.weapon, a.mode || 'single');
+      if (turnOf(st) !== from.id || !canAttack(st, quick)) return render();
+      saveInit(spendAttack(st, quick).state);
     }
     const roll = 1 + Math.floor(Math.random() * 10);
     const extra = roll === 10 ? 1 + Math.floor(Math.random() * 10) : roll === 1 ? -(1 + Math.floor(Math.random() * 10)) : 0;
@@ -813,8 +824,9 @@ export function bindBattle(scope = document) {
     if (!preview.ok) return;
     const st = loadInit();
     if (st.active && st.order.some(e => e.id === from.id)) {
-      if (turnOf(st) !== from.id || !st.turn?.action) return render();
-      saveInit(spendAction(st).state);
+      const quick = quickAttack(preview.weapon, ui.attack.mode || 'single');
+      if (turnOf(st) !== from.id || !canAttack(st, quick)) return render();
+      saveInit(spendAttack(st, quick).state);
     }
     const block = !preview.opposed && blockingCover(map.cover, from, target);
     let res;

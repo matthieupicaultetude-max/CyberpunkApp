@@ -13,7 +13,7 @@ test('lancer le combat : ordre et premier tour', () => {
   const s = startCombat(Object.values(fighters), seq([0.45]));
   assert.equal(s.active, true);
   assert.deepEqual(s.order.map(e => e.id), ['a', 'b', 'c']);
-  assert.deepEqual(s.turn, { id: 'a', moveLeft: 5, action: 1, ran: false });
+  assert.deepEqual(s.turn, { id: 'a', moveLeft: 5, action: 1, ran: false, attacks: 0 });
 });
 
 test('mouvement, course, action', () => {
@@ -115,4 +115,30 @@ test('états : inconscient passe son tour, assourdi ralenti, aveuglé expire apr
   assert.deepEqual(conditionsOf(s, 'd'), []);
   assert.equal(hasCondition(removeCondition(addCondition(s, 'd', 'deaf'), 'd', 'deaf'), 'd', 'deaf'), false);
   assert.deepEqual(normalizeCombat({ conditions: { x: { blind: 0, foo: 3 }, 'bad id!': { blind: 1 } } }).conditions, { x: { blind: 0 } });
+});
+
+test('CdT 2 : deux attaques simples par action, les autres prennent toute l’action', async () => {
+  const { canAttack, spendAttack } = await import('../battle/turn.js');
+  const { quickAttack, rofOf, fromSheet } = await import('../battle/combat.js');
+  const { normalizeSheet } = await import('../red-rules.js');
+  assert.equal(rofOf({ name: 'Pistolet lourd', kind: 'handgun' }), 2);
+  assert.equal(rofOf({ name: 'Pistolet très lourd', kind: 'handgun' }), 1);
+  assert.equal(rofOf({ name: 'Machette', kind: 'melee' }), 2);
+  assert.equal(rofOf({ name: 'Fusil', kind: 'assault', rof: '1' }), 1);
+  assert.equal(rofOf({ name: 'Arme', kind: 'sniper', rof: '2' }), 2);
+  const pistol = { name: 'Pistolet lourd', kind: 'handgun', rof: 2 };
+  assert.equal(quickAttack(pistol, 'single'), true);
+  assert.equal(quickAttack(pistol, 'aim-head'), false);
+  assert.equal(quickAttack({ ...pistol, explosive: true }), false);
+  let s = startCombat(Object.values(fighters), seq([0.45]));
+  let r = spendAttack(s, true);
+  assert.deepEqual([r.state.turn.action, r.state.turn.attacks], [0, 1]);
+  assert.equal(canAttack(r.state, true), true);
+  assert.equal(canAttack(r.state, false), false); // pas de tir visé / CdT 1 en 2ᵉ attaque
+  r = spendAttack(r.state, true);
+  assert.equal(canAttack(r.state, true), false);
+  r = spendAttack(s, false);
+  assert.equal(canAttack(r.state, true), false); // CdT 1 : toute l'action
+  const f = fromSheet('j1', normalizeSheet({ weapons: [{ name: 'Pistolet lourd', kind: 'handgun', rof: '2' }, { name: 'Fusil d’assaut', kind: 'assault', rof: '1' }] }), '#fff');
+  assert.deepEqual(f.weapons.map(w => w.rof), [2, 1, 2]); // + mains nues
 });

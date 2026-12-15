@@ -7,6 +7,20 @@ import { aimById, cyberEffects } from './gear.js';
 
 const METERS_PER_CELL = 2; // 1 case = 2 m (livre de base)
 
+/**
+ * Cadence de tir (CdT, p. 169-171) : armes de mêlée, mains nues et pistolets (sauf très lourds) = 2 ;
+ * le reste = 1. La CdT écrite sur la fiche l'emporte.
+ */
+export function rofOf(weapon) {
+  const written = parseInt(weapon?.rof, 10);
+  if (written >= 1) return Math.min(2, written);
+  if (['melee', 'brawl', 'martial'].includes(weapon?.kind)) return 2;
+  if (weapon?.kind === 'handgun' && !/tr[eè]s lourd|very heavy/i.test(weapon.name || '')) return 2;
+  return 1;
+}
+/** Attaque « rapide » : un des deux tirs d'une arme de CdT 2 (pas de tir visé, de rafale ni d'explosif). */
+export const quickAttack = (weapon, mode = 'single') => !!weapon && !weapon.explosive && rofOf(weapon) >= 2 && (mode || 'single') === 'single';
+
 // Mooks, lieutenants et mini-boss du livre de base (p. 412-415). Les bases d'attaque incluent car. + compétence.
 const w = (name, kind, damage, base, autofire) => ({ name, kind, damage, base, ...(autofire ? { autofire } : {}) });
 export const NPC_PRESETS = [
@@ -70,12 +84,12 @@ export function fromSheet(id, sheet, color) {
     if (weapon.kind === 'thrown') {
       // Grenade équipée sur la fiche : DEX + Athlétisme, type fixé, une de moins à chaque lancer.
       const base = buildCheck(sheet, { type: 'attack', weapon: i }).base;
-      return [{ name: weapon.name || 'Grenade', kind: 'grenade', damage: weapon.damage, base, thrown: true, grenade: weapon.grenade, qty: weapon.qty, slot: i }];
+      return [{ name: weapon.name || 'Grenade', kind: 'grenade', damage: weapon.damage, base, thrown: true, grenade: weapon.grenade, qty: weapon.qty, slot: i, rof: 1 }];
     }
     const kind = weaponKind(weapon.kind);
     const check = buildCheck(sheet, { type: 'attack', weapon: i });
     const auto = kind?.autofire ? buildCheck(sheet, { type: 'attack', weapon: i, mode: 'autofire' }).base : null;
-    return [{ name: weapon.name || 'Arme', kind: kind?.id || 'handgun', damage: weapon.damage, base: check.base, ...(auto !== null ? { autofire: auto } : {}) }];
+    return [{ name: weapon.name || 'Arme', kind: kind?.id || 'handgun', damage: weapon.damage, base: check.base, rof: rofOf({ ...weapon, kind: kind?.id || 'handgun' }), ...(auto !== null ? { autofire: auto } : {}) }];
   });
   const fx = cyberEffects(sheet.cyberware);
   const pain = fx.painEditor && wound.level === 'serious' ? 2 : 0; // l'éditeur de douleur annule le malus de blessure grave
@@ -88,6 +102,7 @@ export function fromSheet(id, sheet, color) {
   weapons.push({ name: 'Mains nues', kind: 'brawl', damage: brawlDamage(sheet.stats.BODY || 0), base: brawl });
   for (const x of weapons) {
     if (isExplosive(x.kind)) x.explosive = true;
+    if (x.rof === undefined) x.rof = x.explosive ? 1 : rofOf(x);
     if (pain) {
       x.base += pain;
       if (x.autofire !== undefined) x.autofire += pain;
@@ -116,6 +131,7 @@ export function fromProfile(token) {
     base: x.base + wound.mod,
     ...(x.autofire ? { autofire: x.autofire + wound.mod } : {}),
     ...(isExplosive(x.kind) ? { explosive: true } : {}),
+    rof: isExplosive(x.kind) ? 1 : rofOf(x),
   }));
   return {
     id: token.id, player: false, color: token.color, name: token.label || preset.name, role: `${preset.name} · ${preset.tier}`,
