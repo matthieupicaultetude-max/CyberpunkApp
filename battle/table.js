@@ -16,6 +16,7 @@ import { loadNPCs } from '../npc-ui.js';
 import { CATEGORIES, ENCOUNTERS, countFor, encounterById, encounterRoster } from '../bestiary/data.js';
 import { addToMap } from '../bestiary/deploy.js';
 import { onPortraitReady, portraitUrl } from '../bestiary/portrait.js';
+import { MAX_PRESETS, PRESETS_KEY, makePreset, normalizePresetIndex, presetKey, presetToMap, removePreset } from './presets.js';
 import { COVER_TYPES, blockingCover, coverAt, coverType, damageCover, intact } from './cover.js';
 import {
   MAP_KEY, PLAYERS, PLAYER_COLORS, TOKEN_COLORS, cellAt, cellCenter, cellSize, distance, distanceLabel, freeCellNear, grid,
@@ -38,7 +39,7 @@ const saveInit = init => localStorage.setItem(INIT_KEY, JSON.stringify(normalize
 const loadPositions = map => Object.fromEntries(PLAYERS.map(p => [p, normalizePos(read(posKey(p)), map)]));
 
 // État d'affichage propre à l'appareil (zoom, sélection, outil).
-const ui = { encounter: false, encId: ENCOUNTERS[0].id, encPlayers: 2, encHidden: true, view: null, selected: '', tool: '', placing: false, settings: false, attack: null, bubble: null, decor: false, brush: '', cover: '', ending: false, pending: null, reaction: null, flash: '' };
+const ui = { encounter: false, encId: ENCOUNTERS[0].id, encPlayers: 2, encHidden: true, view: null, selected: '', tool: '', placing: false, settings: false, presets: false, presetName: '', attack: null, bubble: null, decor: false, brush: '', cover: '', ending: false, pending: null, reaction: null, flash: '' };
 
 // Affichage des décors : réglage propre à l'appareil (clé hors synchro).
 const COVER_VIEW_KEY = 'bt-cover-view';
@@ -278,6 +279,7 @@ function toolbar(profile, map, positions) {
     <button type="button" class="${ui.decor ? 'is-on' : ''}" data-bt-decor title="Poser et modifier les décors">🧱 Poser</button>
     ${measure}
     <button type="button" class="${ui.settings ? 'is-on' : ''}" data-bt-settings>▦ Grille</button>
+    <button type="button" class="${ui.presets ? 'is-on' : ''}" data-bt-presets title="Cartes préparées à l'avance">📁 Presets</button>
   </div>
   ${
     ui.settings
@@ -288,7 +290,23 @@ function toolbar(profile, map, positions) {
       <button type="button" class="bt-danger" data-bt-clear>Retirer la carte et les jetons</button>
     </div>`
       : ''
-  }${ui.encounter ? encounterPanel() : ''}${ui.decor ? palette() : ''}`;
+  }${ui.presets ? presetsPanel(map) : ''}${ui.encounter ? encounterPanel() : ''}${ui.decor ? palette() : ''}`;
+}
+
+/** Dossier des cartes préparées : enregistrer la table actuelle, recharger ou supprimer un preset. */
+function presetsPanel(map) {
+  const list = normalizePresetIndex(read(PRESETS_KEY));
+  const date = at => new Date(at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const rows = list
+    .map(p => `<li><div><b>${esc(p.name)}</b><small>${p.image ? '🗺' : '▦'} ${p.tokens} jeton${p.tokens > 1 ? 's' : ''} · ${p.cover} décor${p.cover > 1 ? 's' : ''} · ${date(p.at)}</small></div>
+      <button type="button" class="bt-apply" data-bt-preset-load="${esc(p.id)}">Charger</button><button type="button" class="bt-danger" data-bt-preset-del="${esc(p.id)}" title="Supprimer">✕</button></li>`)
+    .join('');
+  const empty = !map.image && !map.tokens.length && !map.cover.length;
+  return `<div class="bt-grid-set bt-presets">
+    <form data-bt-preset-form><input type="text" maxlength="40" placeholder="Nom de la carte" value="${esc(ui.presetName)}" data-bt-preset-name aria-label="Nom du preset">
+    <button type="submit" class="bt-apply" ${empty || list.length >= MAX_PRESETS ? 'disabled' : ''}>💾 Enregistrer la table</button></form>
+    ${rows ? `<ul>${rows}</ul>` : '<small>Aucune carte préparée. Montez une table (carte, PNJ, décors) puis enregistrez-la ici.</small>'}
+  </div>`;
 }
 
 /** Rencontres du bestiaire : choix, nombre de joueurs, déploiement au centre de la vue. */
@@ -310,7 +328,7 @@ function encounterPanel() {
 /** Palette des couvertures du livre : glisser sur la carte, ou toucher puis peindre. */
 function palette() {
   const chip = t => `<button type="button" class="bt-chip ${ui.brush === t.id ? 'is-on' : ''}" data-bt-brush="${t.id}" style="--c:${t.color}" title="${esc(t.examples)}"><i class="${t.thick ? 'thick' : 'thin'}"></i><b>${esc(t.name)}</b><small>${t.hp} PV</small></button>`;
-  return `<div class="bt-palette">${COVER_TYPES.map(chip).join('')}<button type="button" class="bt-chip erase ${ui.brush === 'erase' ? 'is-on' : ''}" data-bt-brush="erase"><i></i><b>Gomme</b></button></div>`;
+  return `<div class="bt-palette"><button type="button" class="bt-chip erase" data-bt-cover-clear><i></i><b>Tout effacer</b></button>${COVER_TYPES.map(chip).join('')}<button type="button" class="bt-chip erase ${ui.brush === 'erase' ? 'is-on' : ''}" data-bt-brush="erase"><i></i><b>Gomme</b></button></div>`;
 }
 
 /**
@@ -1435,6 +1453,48 @@ export function bindBattle(scope = document) {
       ui.tool = '';
       return render();
     }
+    if ('btCoverClear' in ds) {
+      const map = loadMap();
+      if (!map.cover.length) return setInfo('Aucun décor à effacer.');
+      if (!b.classList.contains('warn')) {
+        b.classList.add('warn');
+        b.querySelector('b').textContent = `Effacer ${map.cover.length} ? Touchez encore`;
+        return;
+      }
+      map.cover = [];
+      saveMap(map);
+      ui.cover = '';
+      ui.brush = '';
+      ui.flash = 'Décors effacés.';
+      return render();
+    }
+    if ('btPresets' in ds) {
+      ui.presets = !ui.presets;
+      return render();
+    }
+    if (ds.btPresetLoad) {
+      const data = read(presetKey(ds.btPresetLoad));
+      if (!data) return setInfo('Preset introuvable (pas encore synchronisé ?).');
+      if (!b.classList.contains('warn')) {
+        b.classList.add('warn');
+        b.textContent = 'Remplacer la table ?';
+        return;
+      }
+      const name = normalizePresetIndex(read(PRESETS_KEY)).find(p => p.id === ds.btPresetLoad)?.name || 'Preset';
+      saveMap(presetToMap(data));
+      Object.assign(ui, { presets: false, selected: '', cover: '', attack: null, view: null, flash: `« ${name} » chargé.` });
+      return render();
+    }
+    if (ds.btPresetDel) {
+      if (!b.classList.contains('warn')) {
+        b.classList.add('warn');
+        b.textContent = 'Sûr ?';
+        return;
+      }
+      localStorage.removeItem(presetKey(ds.btPresetDel));
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(removePreset(read(PRESETS_KEY), ds.btPresetDel)));
+      return render();
+    }
     if ('btSettings' in ds) {
       ui.settings = !ui.settings;
       return render();
@@ -1562,8 +1622,28 @@ export function bindBattle(scope = document) {
       });
     }
   });
+  root.addEventListener('submit', event => {
+    if (!event.target.matches('[data-bt-preset-form]')) return;
+    event.preventDefault();
+    const res = makePreset(read(PRESETS_KEY), loadMap(), ui.presetName);
+    try {
+      localStorage.setItem(presetKey(res.id), JSON.stringify(res.data));
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(res.index));
+    } catch {
+      localStorage.removeItem(presetKey(res.id));
+      return setInfo('Mémoire pleine : supprimez un preset avant d’en enregistrer un autre.');
+    }
+    ui.presetName = '';
+    ui.flash = `« ${res.index[0].name} » ${res.replaced ? 'mis à jour' : 'enregistré'}.`;
+    render();
+  });
+
   root.addEventListener('input', event => {
     const el = event.target;
+    if (el.matches('[data-bt-preset-name]')) {
+      ui.presetName = el.value;
+      return;
+    }
     if (!el.matches('[data-bt-off]')) return;
     const map = loadMap();
     map[el.dataset.btOff] = Number(el.value);
@@ -1585,6 +1665,7 @@ export function bindBattle(scope = document) {
     if (!root.isConnected) return window.removeEventListener('storage', onStorage);
     if (gesture) return;
     if (event.key === LOG_KEY) playRemote();
+    if (event.key === PRESETS_KEY && ui.presets && !document.activeElement?.matches('[data-bt-preset-name]')) return render();
     if (event.key === MAP_KEY || event.key === INIT_KEY || event.key?.startsWith('fia-table-pos-') || event.key?.startsWith('fia-red-sheet-')) render();
   };
   window.addEventListener('storage', onStorage);

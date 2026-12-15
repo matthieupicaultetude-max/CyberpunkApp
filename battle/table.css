@@ -236,3 +236,14 @@
 .bt-enc select { flex: 1 1 220px; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid #333; border-radius: 10px; background: #0d0d0d; color: #fff; font: 14px system-ui, sans-serif; }
 .bt-enc small { flex: 1 1 100%; color: #9a9a94; font-size: 12px; line-height: 1.5; }
 .bt-enc .bt-apply { margin-left: auto; border-color: var(--accent, #c8ff3d); background: #161b0a; color: var(--accent, #c8ff3d); }
+.bt-presets { flex-direction: column; align-items: stretch; gap: 10px; }
+.bt-presets form { display: flex; gap: 8px; align-items: center; }
+.bt-presets li .bt-apply, .bt-presets li .bt-danger { padding: 6px 12px; font-size: 12px; }
+.bt-presets input[type='text'] { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid #2f2f2f; border-radius: 8px; background: #121212; color: #eee; font: 13px system-ui, sans-serif; }
+.bt-presets button[disabled] { opacity: 0.4; }
+.bt-presets ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.bt-presets li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #222; border-radius: 9px; background: #121212; }
+.bt-presets li div { flex: 1; min-width: 0; }
+.bt-presets li b { display: block; font: 600 13px system-ui, sans-serif; color: #eee; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-presets li small { font: 11px ui-monospace, monospace; color: #8a8a84; }
+.bt-chip.warn { background: #ff4d6d; color: #fff; }
