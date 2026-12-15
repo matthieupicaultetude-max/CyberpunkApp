@@ -8,7 +8,7 @@ import {
   NPC_PRESETS, attackPreview, attackSummary, blastPreview, dvColor, fromProfile, fromSheet, movePace, moveZones, normalizeProfile,
   presetById, rangeRings, resolveAttack,
 } from './combat.js';
-import { addSmoke, boost, currentId as turnOf, endTurn, extinguish, holdTriggers, ignite, inSmoke, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
+import { CONDITIONS, addCondition, addSmoke, boost, canAct, conditionsOf, currentId as turnOf, endTurn, hasCondition, removeCondition, wake, extinguish, holdTriggers, ignite, inSmoke, normalizeCombat, run as runAction, spendAction, spendMove, startCombat } from './turn.js';
 import { AIMS, GRENADES, blastCells, grenadeById, inBlast, resolveBlast, scatter } from './gear.js';
 import { lineCells } from './cover.js';
 import { loadNPCs } from '../npc-ui.js';
@@ -55,7 +55,7 @@ function allTokens(map, positions, profile) {
 
 const canMove = (profile, token) => profile === 'mj' || token.player === profile;
 
-function tokenSvg(map, t, selected, turn, stance) {
+function tokenSvg(map, t, selected, turn, stance, conds = []) {
   const cell = cellSize(map);
   const { x, y } = cellCenter(map, t);
   const r = cell * 0.42;
@@ -73,6 +73,7 @@ function tokenSvg(map, t, selected, turn, stance) {
     ${shape}${face}
     ${t.fighter ? hpBar(t.fighter, r) : ''}
     ${stance ? `<g class="bt-stance ${stance.kind}" transform="translate(${r * 0.82} ${-r * 0.82})"><circle r="${r * 0.44}"/><text y="${r * 0.17}" font-size="${r * 0.48}">${stance.kind === 'cover' ? '🛡' : '🎯'}</text></g>` : ''}
+    ${conds.length ? `<g class="bt-conds" transform="translate(${-r * 0.86} ${-r * 0.86})">${conds.map((k, i) => `<g transform="translate(0 ${i * r * 0.96})"><circle r="${r * 0.46}"/><text y="${r * 0.18}" font-size="${r * 0.52}">${CONDITIONS[k].icon}</text></g>`).join('')}</g>` : ''}
     ${t.label ? `<text class="bt-name" y="${r * 1.75}" font-size="${r * 0.5}">${esc(t.label)}</text>` : ''}
   </g>`;
 }
@@ -89,15 +90,23 @@ function smokePenalty(from, to) {
   if (!st.active || !st.smoke?.length) return 0;
   return [from, to, ...lineCells(from, to)].some(c => inSmoke(st, c)) ? 4 : 0;
 }
+// États posés par une grenade quand le jet de résistance est raté (p. 344-346).
+const GRENADE_CONDITIONS = { flashbang: ['blind', 'deaf'], teargas: ['blind'], sleep: ['asleep'] };
+
+/** Aveuglé (œil endommagé) : −2 aux attaques à distance. */
+const blindPenalty = (from, ranged) => (ranged && hasCondition(loadInit(), from.id, 'blind') ? 2 : 0);
+function withPenalties(p, smoke, blind) {
+  return smoke || blind ? { ...p, base: p.base - smoke - blind, ...(smoke ? { smoke } : {}), ...(blind ? { blind } : {}) } : p;
+}
 function previewFor(from, a, target) {
   const p = attackPreview(from.fighter, a.weapon, target.fighter, distance(from, target).cells, a.mode);
-  const smoke = p.ok ? smokePenalty(from, target) : 0;
-  return smoke ? { ...p, base: p.base - smoke, smoke } : p;
+  if (!p.ok) return p;
+  return withPenalties(p, smokePenalty(from, target), blindPenalty(from, !!p.kind?.ranged));
 }
 function blastFor(from, a) {
   const p = blastPreview(from.fighter, a.weapon, distance(from, a.cell).cells);
-  const smoke = p.ok ? smokePenalty(from, a.cell) : 0;
-  return smoke ? { ...p, base: p.base - smoke, smoke } : p;
+  if (!p.ok) return p;
+  return withPenalties(p, smokePenalty(from, a.cell), blindPenalty(from, true));
 }
 
 /** Étiquettes de visée : DD (ou esquive) au-dessus de chaque cible possible. */
@@ -233,8 +242,8 @@ function boardSvg(map, tokens, selectedId, turnId, init) {
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="url(#bt-grid)" pointer-events="none"/>
       <rect x="${map.offX}" y="${map.offY}" width="${g.cols * g.cell}" height="${g.rows * g.cell}" fill="none" stroke="#ffffff" stroke-opacity="0.5" stroke-width="${Math.max(1, g.cell * 0.03)}" pointer-events="none"/>
       <g data-bt-cover>${coverShown() ? coverSvg(map) : ''}</g>
-      <g data-bt-under>${zonesSvg(map, selected, ui.attack)}${blastSvg(map, init)}</g>
-      <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId, init.active ? init.stances[t.id] : null)).join('')}</g>
+      <g data-bt-under>${selected && !(selected.fighter && hasCondition(init, selected.id, 'asleep')) ? zonesSvg(map, selected, ui.attack) : ''}${blastSvg(map, init)}</g>
+      <g data-bt-tokens>${tokens.map(t => tokenSvg(map, t, t.id === selectedId, t.id === turnId, init.active ? init.stances[t.id] : null, t.fighter ? conditionsOf(init, t.id) : [])).join('')}</g>
       <g data-bt-aim>${aimSvg(map, tokens)}</g>
       <g data-bt-over></g>
     </g>
@@ -314,7 +323,7 @@ function attackCard(tokens) {
       ${r.res.hit && r.res.hpLoss && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer les dégâts</button>' : r.applied ? '<small>Dégâts appliqués.</small>' : ''}</div>`;
   return `<div class="bt-attack">${head}
     <span>${esc(weapon.name)} · ${esc(p.mode === 'autofire' ? '2d6 × marge' : weapon.damage)} · ${where}</span>${modes}
-    ${shield}${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
+    ${shield}${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}${p.blind ? '<p class="bt-cover-note">🙈 Aveuglé : −2.</p>' : ''}<div class="bt-odds"><span>Attaque <b>${p.base} + d10</b></span><span>contre <b>${target2}</b></span>${p.dodge ? '<small>Cible REF 8+ : elle peut esquiver à la place.</small>' : ''}</div>
     ${res}
     <div class="bt-actions">${fireLocked(from) ? `<span class="bt-locked">${esc(fireLocked(from))}</span>` : `<button type="button" class="bt-fire" data-bt-fire>🎲 ${r ? 'Relancer' : 'Attaquer'}</button>`}<button type="button" class="bt-link" data-bt-cancel>Fin de l'attaque</button></div>
   </div>`;
@@ -337,14 +346,25 @@ function fighterCard(profile, t) {
   const hpCtl = profile === 'mj' && !f.player
     ? `<div class="bt-hpctl"><button type="button" data-bt-hp="-5">−5</button><button type="button" data-bt-hp="-1">−1</button><button type="button" data-bt-hp="1">+1</button><button type="button" data-bt-hp="reset">PV max</button></div>`
     : '';
-  const weapons = mine
+  const init = loadInit();
+  const conds = conditionsOf(init, t.id);
+  const asleep = conds.includes('asleep');
+  const states = conds.length
+    ? `<div class="bt-conds-list">${conds.map(k => `<span class="bt-cond" title="${esc(CONDITIONS[k].note)}">${CONDITIONS[k].icon} ${CONDITIONS[k].label}<small>${esc(CONDITIONS[k].note)}${init.conditions[t.id][k] && init.active ? ` · jusqu’au round ${init.conditions[t.id][k]}` : ''}</small></span>`).join('')}</div>`
+    : '';
+  const condCtl = profile === 'mj'
+    ? `<div class="bt-hpctl bt-condctl">${Object.entries(CONDITIONS).map(([k, c]) => `<button type="button" data-bt-cond="${k}" class="${conds.includes(k) ? 'is-on' : ''}" title="${esc(c.note)}">${c.icon} ${c.label}</button>`).join('')}</div>`
+    : '';
+  const weapons = mine && asleep
+    ? '<p class="bt-warn">💤 Inconscient : ne peut ni agir ni se déplacer.</p>'
+    : mine
     ? `<div class="bt-weapons">${f.weapons.map((wp, i) => `<button type="button" data-bt-weapon="${i}" class="${ui.attack?.from === t.id && ui.attack.weapon === i ? 'is-on' : ''}"><b>${wp.explosive ? '🧨 ' : wp.cyber ? '⚙ ' : ''}${esc(wp.name)}</b><small>${wp.qty !== undefined ? `×${wp.qty} · ` : ''}${esc(wp.damage)} · base ${wp.base}</small></button>`).join('')}</div>`
     : '';
   const cyber = !secret && f.cyber?.length ? `<small class="bt-cyber">⚙ ${f.cyber.map(esc).join(' · ')}</small>` : '';
   return `<div class="bt-card">
     <div class="bt-card-head"><div class="bt-face" style="border-color:${t.color}">${face}</div>
       <div><strong>${esc(t.label)}</strong><small>${esc(secret ? '' : f.role || '')}${secret ? '' : ' · '}${esc(f.wound.label)}</small></div></div>
-    ${stats}${cyber}${hpCtl}${weapons}
+    ${stats}${cyber}${states}${hpCtl}${condCtl}${weapons}
   </div>`;
 }
 
@@ -397,7 +417,7 @@ function blastCard(tokens, from, weapon) {
   const r = a.result;
   const res = r ? blastResult(tokens, r) : '';
   return `<div class="bt-attack">${top}<span>${where}</span>
-    ${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}
+    ${p.smoke ? '<p class="bt-cover-note">🌫 Fumée : −4.</p>' : ''}${p.blind ? '<p class="bt-cover-note">🙈 Aveuglé : −2.</p>' : ''}
     <div class="bt-odds"><span>Lancer <b>${p.base} + d10</b></span><span>contre <b>DD ${p.dv}</b></span></div>
     <small>Dans la zone : ${hit.length ? hit.map(t => esc(t.label)).join(', ') : 'personne'}. REF 8+ peut esquiver hors de la zone.</small>
     ${res}
@@ -415,12 +435,14 @@ function blastResult(tokens, r) {
       if (x.hpLoss !== undefined && x.sp !== undefined) parts.push(`${r.blast.damage} − PA ${x.sp} = ${x.through}${r.blast.critical && x.through ? ' + 5' : ''}`);
       if (x.check) parts.push(`${x.check.total} contre DD ${x.check.dv} : ${x.failed ? 'raté' : 'résiste'}`);
       if (x.effect) parts.push(x.effect);
+      if (x.failed) for (const k of GRENADE_CONDITIONS[r.blast.grenade] || []) parts.push(`${CONDITIONS[k].icon} ${CONDITIONS[k].label.toLowerCase()}`);
       if (x.burning) parts.push('🔥 en feu');
       return `<li>${name(x.id)} : ${parts.join(' · ') || 'rien'}${x.hpLoss ? ` → <b>−${x.hpLoss} PV</b>` : ''}</li>`;
     })
     .join('');
   const covers = r.blast.coverHits.length ? `<li>Décors : ${r.blast.coverHits.map(h => `${h.before} → ${h.after} PV${h.after ? '' : ' (détruit)'}`).join(', ')}</li>` : '';
-  const anything = r.blast.results.some(x => x.hpLoss || x.burning) || r.blast.coverHits.length || r.blast.smoke;
+  const states = GRENADE_CONDITIONS[r.blast.grenade] || [];
+  const anything = r.blast.results.some(x => x.hpLoss || x.burning || (x.failed && states.length)) || r.blast.coverHits.length || r.blast.smoke;
   return `<div class="bt-result ${r.hit ? 'ok' : 'ko'}"><strong>${r.hit ? 'Dans le mille' : 'Raté : l’explosif dévie'}${r.blast.damage ? ` · ${r.blast.damage} dégâts` : ''}</strong>
     <span>${esc(r.text)}</span><ul class="bt-holds">${lines || '<li>Personne dans la zone.</li>'}${covers}${r.blast.smoke ? '<li>🌫 Zone enfumée pendant 1 minute.</li>' : ''}</ul>
     ${anything && !r.applied ? '<button type="button" class="bt-apply" data-bt-apply>Appliquer</button>' : r.applied ? '<small>Appliqué.</small>' : ''}</div>`;
@@ -524,7 +546,7 @@ function hud(profile, init, byId) {
     </div>`;
   }
   const burning = init.burning?.[t.id];
-  return `<div class="bt-hud">${who}${pips}${burning ? '<span class="bt-pip fire">🔥 En feu</span>' : ''}
+  return `<div class="bt-hud">${who}${pips}${burning ? '<span class="bt-pip fire">🔥 En feu</span>' : ''}${init.turn.slowed ? '<span class="bt-pip off" title="Oreille endommagée : plus de 4 m à pied au tour précédent">🔇 Pas de mouvement</span>' : ''}${init.conditions?.[t.id]?.blind !== undefined ? '<span class="bt-pip off">🙈 −2 à distance</span>' : ''}
     ${action && t.fighter ? `<button type="button" class="bt-hud-btn" data-bt-run title="Utiliser l'action pour un second mouvement">🏃 Courir +${t.fighter.move}</button>` : ''}
     ${action && burning ? '<button type="button" class="bt-hud-btn" data-bt-extinguish title="Une action pour éteindre le feu">🧯 Éteindre</button>' : ''}
     ${action && t.fighter?.sandevistan && !init.boosted?.[t.id] ? '<button type="button" class="bt-hud-btn" data-bt-sandevistan title="Action : +3 à l’initiative pour une minute">⚡ Sandevistan</button>' : ''}
@@ -694,6 +716,7 @@ export function bindBattle(scope = document) {
     const positions = loadPositions(map);
     if (occupied(map, positions, to, token.id)) return 'Case occupée.';
     let st = loadInit();
+    if (token.fighter && !canAct(st, token.id)) return `${token.label || 'Ce personnage'} est inconscient.`;
     const inCombat = st.active && !!token.fighter && st.order.some(e => e.id === token.id);
     const current = inCombat && turnOf(st) === token.id;
     const cells = distance(token, to).cells;
@@ -763,6 +786,7 @@ export function bindBattle(scope = document) {
     const targets = allTokens(map, loadPositions(map), 'mj').filter(t => t.fighter);
     const blast = resolveBlast({ total, center, targets, cover: map.cover, grenade, damage: grenade.damage ? preview.weapon.kind === 'rocket' ? preview.weapon.damage || '8d6' : grenade.damage : '' });
     blast.center = center;
+    blast.grenade = grenade.id;
     const text = `${preview.base} + d10 (${roll}${extra ? (extra > 0 ? ' +' : ' ') + extra : ''}) = ${total} contre DD ${preview.dv}${hit ? '' : ' · dévie'}`;
     ui.attack = { ...a, result: { hit, text, blast, applied: false } };
     if (preview.weapon.slot !== undefined && PLAYERS.includes(from.id)) {
@@ -818,6 +842,7 @@ export function bindBattle(scope = document) {
     render();
   };
   const applyTo = (id, res) => {
+    if (res.hpLoss > 0) saveInit(wake(loadInit(), id));
     if (PLAYERS.includes(id)) {
       const sheet = loadSheet(id);
       const loc = res.location === 'head' ? 'head' : 'body';
@@ -845,11 +870,15 @@ export function bindBattle(scope = document) {
       }
       saveMap(map);
       let st = loadInit();
+      for (const x of blast.results) {
+        if (x.hpLoss) st = wake(st, x.id);
+        for (const k of x.failed ? GRENADE_CONDITIONS[blast.grenade] || [] : []) st = addCondition(st, x.id, k);
+      }
       if (st.active) {
         for (const x of blast.results) if (x.burning) st = ignite(st, x.id);
         if (blast.smoke) st = addSmoke(st, blast.center);
-        saveInit(st);
       }
+      saveInit(st);
       ui.attack = { ...ui.attack, result: { ...ui.attack.result, applied: true } };
       return render();
     }
@@ -1209,7 +1238,7 @@ export function bindBattle(scope = document) {
         ui.flash = 'Posez d’abord des personnages sur la carte.';
         return render();
       }
-      const st = startCombat(fighters);
+      const st = startCombat(fighters, Math.random, loadInit().conditions);
       saveInit(st);
       Object.assign(ui, { ending: false, pending: null, reaction: null, attack: null, decor: false, cover: '', selected: turnOf(st) });
       return render();
@@ -1327,6 +1356,11 @@ export function bindBattle(scope = document) {
     if (ds.btWeapon) {
       ui.attack = { from: ui.selected, weapon: Number(ds.btWeapon), mode: 'single', target: '', cell: null, grenade: 'explosive', result: null };
       ui.tool = '';
+      return render();
+    }
+    if (ds.btCond && profile === 'mj' && ui.selected) {
+      const st = loadInit();
+      saveInit(hasCondition(st, ui.selected, ds.btCond) ? removeCondition(st, ui.selected, ds.btCond) : addCondition(st, ui.selected, ds.btCond));
       return render();
     }
     if (ds.btMode && ui.attack) {

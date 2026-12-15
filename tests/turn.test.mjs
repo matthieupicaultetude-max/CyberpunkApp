@@ -84,3 +84,35 @@ test('Kerenzikov, Sandevistan, feu, fumée', async () => {
   assert.ok(!inSmoke(s, { col: 8, row: 6 }));
   assert.equal(normalizeCombat(s).smoke.length, 1);
 });
+
+test('états : inconscient passe son tour, assourdi ralenti, aveuglé expire après 1 minute', async () => {
+  const { addCondition, removeCondition, hasCondition, wake, conditionsOf } = await import('../battle/turn.js');
+  const fs = { a: { id: 'a', ref: 8, move: 5, hp: 40 }, b: { id: 'b', ref: 6, move: 4, hp: 20 }, d: { id: 'd', ref: 5, move: 4, hp: 20 } };
+  // Hors combat : sans fin, gardé au lancement du combat ; un inconscient premier de l'ordre est sauté.
+  let s = addCondition(normalizeCombat({}), 'a', 'asleep');
+  assert.equal(s.conditions.a.asleep, 0);
+  s = startCombat(Object.values(fs), seq([0.45]), normalizeCombat(s).conditions);
+  assert.equal(currentId(s), 'b');
+  assert.equal(s.conditions.a.asleep, 21);
+  // Blessé : réveillé.
+  assert.equal(hasCondition(wake(s, 'a'), 'a', 'asleep'), false);
+  // Assourdi : plus de 4 m à pied → pas de mouvement au tour suivant.
+  s = addCondition(s, 'b', 'deaf');
+  s = spendMove(s, 3).state;
+  s = endTurn(s, fs); // d
+  s = endTurn(s, fs); // a dort → b
+  assert.equal(currentId(s), 'b');
+  assert.equal(s.turn.moveLeft, 0);
+  assert.equal(s.turn.slowed, true);
+  s = endTurn(s, fs);
+  s = endTurn(s, fs);
+  assert.equal(s.turn.moveLeft, 4); // n'a pas bougé : mouvement normal
+  // Aveuglé : 20 rounds.
+  s = addCondition(s, 'd', 'blind');
+  const until = s.conditions.d.blind;
+  assert.equal(until, s.round + 20);
+  for (let i = 0; i < 100 && s.round <= until; i++) s = endTurn(s, fs);
+  assert.deepEqual(conditionsOf(s, 'd'), []);
+  assert.equal(hasCondition(removeCondition(addCondition(s, 'd', 'deaf'), 'd', 'deaf'), 'd', 'deaf'), false);
+  assert.deepEqual(normalizeCombat({ conditions: { x: { blind: 0, foo: 3 }, 'bad id!': { blind: 1 } } }).conditions, { x: { blind: 0 } });
+});
