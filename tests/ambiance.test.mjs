@@ -52,3 +52,14 @@ test('normalizeLive', () => {
   assert.equal(normalizeLive(null), null);
   assert.deepEqual(normalizeLive({ id: 'afterlife', at: 5 }), { id: 'afterlife', at: 5 });
 });
+
+test('moments et saut dans la vidéo', async () => {
+  const { MOMENTS, clock, momentThumb } = await import('../ambiance/model.js');
+  assert.equal(MOMENTS.length, 4);
+  assert.equal(momentThumb('pw3USRpEAqc', MOMENTS[2]), 'https://i.ytimg.com/vi/pw3USRpEAqc/hq2.jpg');
+  assert.equal(clock(418), '6:58');
+  assert.equal(clock(3725), '1:02:05');
+  assert.deepEqual(normalizeLive({ id: 'afterlife', at: 1, seek: { f: 0.5, n: 9 } }).seek, { f: 0.5, n: 9 });
+  assert.equal(normalizeLive({ id: 'afterlife', at: 1, seek: { f: 2 } }).seek, undefined);
+  assert.match(embedSrc('pw3USRpEAqc', { origin: 'https://x.github.io' }), /enablejsapi=1.*origin=https%3A%2F%2Fx\.github\.io/);
+});

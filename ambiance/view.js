@@ -1,6 +1,6 @@
 // Onglet MJ « Ambiance » : choisir une scène et la lancer sur tous les appareils.
-import { SCENES_KEY, addScene, allScenes, normalizeCustom, thumbURL, watchURL } from './model.js';
-import { liveScene, setLive } from './overlay.js';
+import { MOMENTS, SCENES_KEY, addScene, allScenes, clock, momentThumb, normalizeCustom, thumbURL, watchURL } from './model.js';
+import { liveDuration, liveScene, seekLive, setLive } from './overlay.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const readCustom = () => {
@@ -22,12 +22,23 @@ function card(s, liveId, custom) {
       <h3>${esc(s.name)}</h3>
       ${s.place ? `<small>${esc(s.place)}</small>` : ''}
       <p class="amb-media">${s.video ? `<a href="${esc(watchURL(s.video))}" target="_blank" rel="noopener">▶ Vidéo</a>` : ''}${s.music ? `<a href="${esc(watchURL(s.music))}" target="_blank" rel="noopener">♪ Musique</a>` : ''}</p>
+      ${moments(s, on)}
       <div class="amb-row">
         ${on ? `<button type="button" class="amb-stop" data-amb-off>■ Arrêter</button>` : `<button type="button" class="primary" data-amb-go="${esc(s.id)}">▶ Lancer</button>`}
         ${custom ? `<button type="button" class="amb-del" data-amb-del="${esc(s.id)}" title="Supprimer la scène">✕</button>` : ''}
       </div>
     </div>
   </article>`;
+}
+
+// Aperçus de plusieurs moments de la vidéo : un clic y envoie la vidéo (ou lance la scène à ce moment).
+function moments(s, on) {
+  if (!s.video) return '';
+  const dur = (on && liveDuration()) || s.videoDuration;
+  return `<div class="amb-moments">${MOMENTS.map(
+    m => `<button type="button" class="amb-moment" data-amb-seek="${esc(s.id)}" data-f="${m.f}" title="${on ? 'Aller à ce moment' : 'Lancer la scène à ce moment'}">
+      <img src="${esc(momentThumb(s.video, m))}" alt="" loading="lazy" onerror="this.remove()"><span>${dur ? clock(m.f * dur) : m.label}</span></button>`,
+  ).join('')}</div>`;
 }
 
 export function ambianceView() {
@@ -66,6 +77,14 @@ export function bindAmbiance() {
   if (!page) return;
   flash = '';
   page.querySelectorAll('[data-amb-go]').forEach(b => (b.onclick = () => setLive(b.dataset.ambGo)));
+  page.querySelectorAll('[data-amb-seek]').forEach(
+    b =>
+      (b.onclick = () => {
+        const f = Number(b.dataset.f);
+        if (liveScene()?.scene.id === b.dataset.ambSeek) seekLive(f);
+        else setLive(b.dataset.ambSeek, f);
+      }),
+  );
   page.querySelectorAll('[data-amb-off]').forEach(b => (b.onclick = () => setLive(null)));
   page.querySelectorAll('[data-amb-del]').forEach(
     b =>
@@ -90,6 +109,7 @@ export function bindAmbiance() {
   if (!listening) {
     listening = true;
     window.addEventListener('fia-ambiance', rerender);
+    window.addEventListener('fia-ambiance-duration', rerender);
     window.addEventListener('storage', e => {
       if (e.key === null || e.key?.startsWith('fia-ambiance')) rerender();
     });

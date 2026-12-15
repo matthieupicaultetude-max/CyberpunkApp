@@ -26,18 +26,74 @@ export const liveScene = () => {
   return scene ? { live, scene } : null;
 };
 
-/** Lance (ou arrête avec null) une scène pour toute la table. */
-export function setLive(id) {
-  if (id) localStorage.setItem(LIVE_KEY, JSON.stringify({ id, at: Date.now() }));
-  else localStorage.removeItem(LIVE_KEY);
+/** Lance (ou arrête avec null) une scène pour toute la table ; `f` = moment de départ (fraction de la vidéo). */
+export function setLive(id, f) {
+  if (id) {
+    const live = { id, at: Date.now() };
+    if (f > 0) live.seek = { f, n: Date.now() };
+    localStorage.setItem(LIVE_KEY, JSON.stringify(live));
+  } else localStorage.removeItem(LIVE_KEY);
   window.dispatchEvent(new CustomEvent('fia-ambiance'));
 }
 
-// État propre à l'appareil.
-const st = { key: '', mini: false, sound: true, root: null };
+/** Fait sauter la vidéo de la scène en cours à la fraction `f`, sur tous les appareils. */
+export function seekLive(f) {
+  const live = normalizeLive(read(LIVE_KEY, null));
+  if (!live) return;
+  localStorage.setItem(LIVE_KEY, JSON.stringify({ ...live, seek: { f, n: Date.now() } }));
+  window.dispatchEvent(new CustomEvent('fia-ambiance'));
+}
+
+// État propre à l'appareil. `duration` : durée de la vidéo annoncée par le lecteur YouTube.
+const st = { key: '', mini: false, sound: true, root: null, duration: 0, seekN: 0, pending: null };
+
+/** Durée connue de la vidéo en cours (0 si le lecteur ne l'a pas encore donnée). */
+export const liveDuration = () => st.duration;
+
+// Pilotage du lecteur YouTube (API iframe par postMessage, sans script externe).
+const YT = 'https://www.youtube.com';
+function post(iframe, msg) {
+  try {
+    iframe?.contentWindow?.postMessage(JSON.stringify({ ...msg, id: 1, channel: 'widget' }), YT);
+  } catch {}
+}
+const videoFrame = () => st.root?.querySelector('.amb-video');
+
+function applySeek(scene, seek) {
+  const dur = st.duration || scene.videoDuration;
+  const iframe = videoFrame();
+  if (!iframe || !dur) {
+    st.pending = seek; // appliqué dès que le lecteur annonce sa durée
+    return;
+  }
+  st.pending = null;
+  post(iframe, { event: 'command', func: 'seekTo', args: [Math.floor(seek.f * dur), true] });
+  post(iframe, { event: 'command', func: 'playVideo', args: [] });
+}
+
+window.addEventListener('message', e => {
+  if (e.origin !== YT && e.origin !== 'https://www.youtube-nocookie.com') return;
+  const iframe = videoFrame();
+  if (!iframe || e.source !== iframe.contentWindow) return;
+  let data;
+  try {
+    data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+  } catch {
+    return;
+  }
+  const d = Number(data?.info?.duration);
+  if (d > 0 && d !== st.duration) {
+    st.duration = d;
+    window.dispatchEvent(new CustomEvent('fia-ambiance-duration'));
+  }
+  if (st.pending && st.duration) {
+    const cur = liveScene();
+    if (cur) applySeek(cur.scene, st.pending);
+  }
+});
 
 function frame(src, cls, title) {
-  return `<iframe class="${cls}" src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>`;
+  return `<iframe onload="this.contentWindow.postMessage('{&quot;event&quot;:&quot;listening&quot;,&quot;id&quot;:1,&quot;channel&quot;:&quot;widget&quot;}','https://www.youtube.com')" class="${cls}" src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>`;
 }
 
 // La vidéo passe en sourdine quand une musique est prévue (la musique fait le son).
@@ -49,7 +105,7 @@ function build({ scene }) {
   root.className = 'amb';
   root.setAttribute('aria-label', `Scène d'ambiance : ${scene.name}`);
   root.innerHTML = `<div class="amb-bg">${
-    scene.video ? frame(embedSrc(scene.video, { start: scene.videoStart, mute: videoMuted(scene) }), 'amb-video', scene.name) : '<div class="amb-novideo"></div>'
+    scene.video ? frame(embedSrc(scene.video, { start: scene.videoStart, mute: videoMuted(scene), origin: location.origin }), 'amb-video', scene.name) : '<div class="amb-novideo"></div>'
   }</div><div class="amb-shade"></div>
   <div class="amb-card">
     ${scene.place ? `<small class="amb-place">${esc(scene.place)}</small>` : ''}
@@ -85,9 +141,9 @@ function build({ scene }) {
 // le geste de l'utilisateur débloque la lecture sonore si le navigateur l'avait bloquée.
 function applySound(scene, reloadVideo) {
   const audio = st.root.querySelector('.amb-audio');
-  audio.innerHTML = scene.music && st.sound ? frame(embedSrc(scene.music, { start: scene.musicStart }), 'amb-music', `Musique : ${scene.name}`) : '';
+  audio.innerHTML = scene.music && st.sound ? frame(embedSrc(scene.music, { start: scene.musicStart, origin: location.origin }), 'amb-music', `Musique : ${scene.name}`) : '';
   const video = st.root.querySelector('.amb-video');
-  if (reloadVideo && video && !scene.music) video.src = embedSrc(scene.video, { start: scene.videoStart, mute: videoMuted(scene) });
+  if (reloadVideo && video && !scene.music) video.src = embedSrc(scene.video, { start: scene.videoStart, mute: videoMuted(scene), origin: location.origin });
 }
 
 function paint(scene) {
@@ -110,9 +166,16 @@ function refresh() {
     return;
   }
   const key = `${cur.live.id}@${cur.live.at}`;
-  if (key === st.key && st.root?.isConnected) return;
+  const seek = cur.live.seek && cur.live.seek.n !== st.seekN ? cur.live.seek : null;
+  if (seek) st.seekN = seek.n;
+  if (key === st.key && st.root?.isConnected) {
+    if (seek) applySeek(cur.scene, seek);
+    return;
+  }
   st.root?.remove();
   st.key = key;
+  st.duration = 0;
+  st.pending = seek;
   // Le MJ garde la main sur l'app : la scène s'ouvre réduite chez lui, en grand chez les joueurs.
   st.mini = isMJ();
   st.root = build(cur);
