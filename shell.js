@@ -10,6 +10,7 @@ export const NAV = {
     { id: 'regles', icon: '§', label: 'Règles', tabs: [['rules', 'Règles']] },
   ],
   mj: [
+    { id: 'scenario', icon: '▤', label: 'Scénario', tabs: [['scenario', 'Scénario']] },
     { id: 'table', icon: '⚄', label: 'Table', tabs: [['rolls', 'Jets'], ['battlemap', 'Battlemap'], ['ambiance', 'Ambiance'], ['sheets', 'Fiches']] },
     { id: 'ville', icon: '⌖', label: 'Ville', tabs: [['plateau', 'Lieux'], ['map', 'Carte'], ['market', 'Market'], ['glossary', 'Corpos']] },
     { id: 'pnj', icon: '☰', label: 'PNJ', tabs: [['bestiary', 'Bestiaire'], ['npcs', 'Contacts']] },
@@ -25,7 +26,7 @@ export function sectionOf(profile, tab) {
   return nav.find(s => s.tabs.some(([id]) => id === tab)) || nav[0];
 }
 
-export const defaultTab = profile => navFor(profile)[0].tabs[0][0];
+export const defaultTab = profile => (profile === 'mj' ? 'rolls' : navFor(profile)[0].tabs[0][0]);
 
 // Dernier sous-onglet ouvert dans chaque section, pour y revenir directement.
 const lastTab = {};
