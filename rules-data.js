@@ -219,6 +219,7 @@ export const ruleSections = [
     entries: [
       ['Points d’amélioration (PA)', [
         'Le MJ en distribue en fin de séance. Monter une compétence coûte 20 × le nouveau niveau (40 × pour les compétences ×2). Monter un rang de capacité de rôle coûte 60 × le nouveau rang.',
+        'Un niveau à la fois, sans en sauter. À dépenser dans Fiche > Évolution.',
       ]],
       ['Réputation', [
         'De 0 à 10, attribuée par le MJ pour les actions marquantes. Elle indique qui vous reconnaît dans la rue.',

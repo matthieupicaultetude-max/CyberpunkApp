@@ -410,3 +410,7 @@ Il n’y a ni code de session, ni commandes de lecture à distance, ni diffusion
 L’Afterlife et trois lieux Maelstrom sont inclus dans `public/plateau.json`. All Foods est, selon les indications du MJ, une usine de nourriture suspecte occupée par le gang et utilisée comme entrepôt de cadavres humains destinés aux Scavengers. Le Totentanz est un club avec grande scène, coulisses et ambiance hardcore électronique originale à 180 BPM. Les docks sont de simples quais d’entrepôts clandestins. Ces adaptations de campagne ne sont pas présentées comme des plans officiels ou des informations canoniques vérifiées. Les cartes SVG et les boucles audio de 32 secondes sont des créations originales.
 
 À la demande du MJ, ne plus générer de vidéos pour les plateaux : les vidéos seront fournies par l’utilisateur. La précédente vidéo générée de l’Afterlife a été retirée. Les champs vidéo restent disponibles pour accueillir les fichiers fournis ultérieurement.
+
+## Évolution des personnages
+
+Fiche → **Évolution** : les points d’amélioration (livre p. 409-411) achètent le niveau suivant d’une compétence (20 × niveau, 40 × si difficile) ou de la capacité de rôle (60 × rang), un niveau à la fois. Le MJ distribue les points de fin de séance depuis Table → Fiches, à un joueur ou aux deux. La dernière opération est annulable. Règles dans `progression.js`, historique dans le champ `progress` de la fiche.
