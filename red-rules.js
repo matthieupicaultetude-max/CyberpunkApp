@@ -123,6 +123,9 @@ export const SKILLS = SKILL_GROUPS.flatMap(([, skills]) => skills);
 // Types d'arme reconnus par l'assistant de jet (voir roll-model.js).
 export const WEAPON_KIND_IDS = ['handgun', 'smg', 'shotgun', 'assault', 'sniper', 'bow', 'thrown', 'grenade', 'rocket', 'melee', 'brawl', 'martial'];
 
+// Opérations de progression gardées dans l'historique de la fiche.
+export const PROGRESS_LIMIT = 60;
+
 const clampInt = (value, min, max, fallback) => {
   const n = Math.trunc(Number(value));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -197,6 +200,7 @@ export function emptySheet() {
     eurodollars: 0,
     reputation: 0,
     ip: 0,
+    progress: [],
     injuries: '',
     notes: '',
     portrait: '',
@@ -246,6 +250,16 @@ export function normalizeSheet(input) {
     eurodollars: clampInt(input.eurodollars, 0, 1e9, 0),
     reputation: clampInt(input.reputation, 0, 10, 0),
     ip: clampInt(input.ip, 0, 1e5, 0),
+    // Historique des gains et achats de points d'amélioration (voir progression.js).
+    progress: (Array.isArray(input.progress) ? input.progress : [])
+      .filter(
+        p =>
+          p?.kind === 'award' ||
+          (p?.kind === 'skill' && SKILLS.some(([id]) => id === p.id)) ||
+          (p?.kind === 'role' && ROLES.some(([r]) => r === p.id))
+      )
+      .slice(-PROGRESS_LIMIT)
+      .map(p => ({ at: clampInt(p.at, 0, 1e14, 0), kind: p.kind, id: p.kind === 'award' ? '' : p.id, to: clampInt(p.to, 0, 10, 0), pts: clampInt(p.pts, 0, 1e5, 0) })),
     injuries: text(input.injuries, 2000),
     notes: text(input.notes, 10000),
     // Portrait : petite image JPEG en data URL (redimensionnée à l'envoi).

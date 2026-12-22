@@ -4,7 +4,8 @@
 import './red-sheet.css';
 import { WEAPON_KINDS } from './roll-model.js';
 import { GRENADES, grenadeById } from './battle/gear.js';
-import { ROLES, SKILL_GROUPS, STATS, derived, maxHp, normalizeSheet, rollCheck, skillBase, woundState } from './red-rules.js';
+import { AWARDS, MAX_LEVEL, award, buyRank, buySkill, canUndo, roleCost, skillCost, undoLast } from './progression.js';
+import { ROLES, SKILLS, SKILL_GROUPS, STATS, derived, maxHp, normalizeSheet, rollCheck, skillBase, woundState } from './red-rules.js';
 
 export const sheetKey = player => `fia-red-sheet-${player}`;
 const esc = s =>
@@ -106,9 +107,17 @@ function statsView(sheet) {
 }
 
 const showAll = {};
+const trainedFilter = (sheet, player) => !showAll[player] && Object.values(sheet.skills).some(v => v > 0);
+
+const skillName = (sheet, [id, label]) => (id === 'language' && sheet.lifepath?.language ? `Langue : ${esc(sheet.lifepath.language)}` : label);
+
+const filterView = trainedOnly => `<div class="red-filter" role="group">
+      <button type="button" data-skill-filter="trained" class="${trainedOnly ? 'is-on' : ''}">Entraînées</button>
+      <button type="button" data-skill-filter="all" class="${trainedOnly ? '' : 'is-on'}">Toutes</button>
+    </div>`;
 
 function skillsView(sheet, player) {
-  const trainedOnly = !showAll[player] && Object.values(sheet.skills).some(v => v > 0);
+  const trainedOnly = trainedFilter(sheet, player);
   const groups = SKILL_GROUPS.map(([group, skills]) => {
     const rows = skills.filter(([id]) => !trainedOnly || sheet.skills[id] > 0);
     if (!rows.length) return '';
@@ -116,7 +125,7 @@ function skillsView(sheet, player) {
       .map(skill => {
         const [id, label, stat, x2] = skill;
         const level = sheet.skills[id];
-        const name = id === 'language' && sheet.lifepath?.language ? `Langue : ${esc(sheet.lifepath.language)}` : label;
+        const name = skillName(sheet, skill);
         return `<div class="red-skill ${level ? 'trained' : ''}">
           <span>${name}${x2 ? ' <em>×2</em>' : ''} <small>${stat}</small></span>
           ${num(`skills.${id}`, level, `min="0" max="10" aria-label="Niveau ${label}"`)}
@@ -125,11 +134,84 @@ function skillsView(sheet, player) {
       })
       .join('')}</div>`;
   }).join('');
-  return `<div class="red-filter" role="group">
-      <button type="button" data-skill-filter="trained" class="${trainedOnly ? 'is-on' : ''}">Entraînées</button>
-      <button type="button" data-skill-filter="all" class="${trainedOnly ? '' : 'is-on'}">Toutes</button>
-    </div>
+  return `${filterView(trainedOnly)}
     <section class="red-skills">${groups}</section>`;
+}
+
+/* ---------- Évolution (points d'amélioration) ---------- */
+
+const PLAYERS = ['j1', 'j2'];
+// Gain préparé par le MJ : points et destinataires (par fiche affichée).
+const awardDraft = {};
+const draftFor = player => (awardDraft[player] ||= { points: 30, all: false });
+/** Autre joueur ayant déjà une fiche : on n'en crée pas une vide en donnant des points. */
+const otherPlayers = player => PLAYERS.filter(p => p !== player && localStorage.getItem(sheetKey(p)));
+
+function progressLabel(sheet, entry) {
+  if (entry.kind === 'award') return `Gain de séance · <b>+${entry.pts}</b>`;
+  const name = entry.kind === 'role' ? esc(ROLES.find(([r]) => r === entry.id)?.[1]) : skillName(sheet, SKILLS.find(([id]) => id === entry.id));
+  return `${name} ${entry.to - 1} → ${entry.to} · <b>−${entry.pts}</b>`;
+}
+
+function buyButton(attrs, name, level, cost, ip) {
+  if (cost === null) return `<span class="red-buy-max">max</span>`;
+  const missing = cost - ip;
+  return `<button type="button" class="red-buy" ${attrs} ${missing > 0 ? `disabled title="Il manque ${missing} points"` : ''} aria-label="${name} : passer à ${level + 1} pour ${cost} points">${cost}<small> pts</small></button>`;
+}
+
+const levelStep = level => `<span class="red-step">${level}${level < MAX_LEVEL ? ` <i aria-hidden="true">→</i> <b>${level + 1}</b>` : ''}</span>`;
+
+function awardView(player) {
+  const draft = draftFor(player);
+  const others = otherPlayers(player);
+  const all = draft.all && others.length > 0;
+  return `<div class="red-award">
+    <div class="red-label">Fin de séance</div>
+    <div class="red-award-chips" role="group" aria-label="Points à donner">${AWARDS.map(
+      ([pts]) => `<button type="button" data-award-points="${pts}" class="${pts === draft.points ? 'is-on' : ''}" aria-pressed="${pts === draft.points}">${pts}</button>`
+    ).join('')}</div>
+    <small>${AWARDS.find(([pts]) => pts === draft.points)[1]}</small>
+    <div class="red-award-go">
+      ${others.length ? `<label class="red-check"><input type="checkbox" data-award-all ${all ? 'checked' : ''}> Les deux joueurs</label>` : ''}
+      <button type="button" class="red-cta" data-award>Donner ${draft.points} pts</button>
+    </div>
+  </div>`;
+}
+
+function progressView(sheet, player, mj) {
+  const trainedOnly = trainedFilter(sheet, player);
+  const role = ROLES.find(([r]) => r === sheet.role);
+  const last = sheet.progress.at(-1);
+  const groups = SKILL_GROUPS.map(([group, skills]) => {
+    const rows = skills.filter(([id]) => !trainedOnly || sheet.skills[id] > 0);
+    if (!rows.length) return '';
+    return `<div class="red-skill-group"><h4>${group}</h4>${rows
+      .map(skill => {
+        const [id, , , x2] = skill;
+        const level = sheet.skills[id];
+        const name = skillName(sheet, skill);
+        return `<div class="red-skill red-up trained">
+          <span>${name}${x2 ? ' <em>×2</em>' : ''}</span>${levelStep(level)}${buyButton(`data-buy-skill="${id}"`, name, level, skillCost(sheet, id), sheet.ip)}
+        </div>`;
+      })
+      .join('')}</div>`;
+  }).join('');
+  return `<section class="red-ip">
+      <label class="red-ip-count">Points d’amélioration ${num('ip', sheet.ip, 'min="0"')}</label>
+      ${mj ? awardView(player) : ''}
+    </section>
+    ${last ? `<div class="red-last" role="status"><span>${progressLabel(sheet, last)}</span><span class="red-last-ip">${sheet.ip} pts</span>${canUndo(sheet, { mj }) ? '<button type="button" class="text-button" data-undo-progress>Annuler</button>' : ''}</div>` : ''}
+    <div class="red-up red-up-role">
+      <span><small>${esc(sheet.role)}</small>${esc(role?.[1] || 'Capacité de rôle')}</span>${levelStep(sheet.roleRank)}${buyButton('data-buy-rank', 'Capacité de rôle', sheet.roleRank, roleCost(sheet), sheet.ip)}
+    </div>
+    ${filterView(trainedOnly)}
+    <section class="red-skills">${groups}</section>
+    ${sheet.progress.length > 1
+      ? `<details class="red-history"><summary>Historique</summary><ul>${[...sheet.progress]
+          .reverse()
+          .map(p => `<li><time>${p.at ? new Date(p.at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''}</time><span>${progressLabel(sheet, p)}</span></li>`)
+          .join('')}</ul></details>`
+      : ''}`;
 }
 
 function lifepathView(sheet) {
@@ -196,13 +278,14 @@ function listView(sheet) {
 const PARTS = [
   ['etat', 'État'],
   ['comp', 'Compétences'],
+  ['evo', 'Évolution'],
   ['equip', 'Équipement'],
   ['life', 'Parcours'],
   ['notes', 'Notes'],
 ];
 const openPart = {};
 
-function sheetHtml(player, sheet, title) {
+function sheetHtml(player, sheet, title, mj) {
   const part = openPart[player] || 'etat';
   const tabs = `<div class="red-parts" role="tablist">${PARTS.map(
     ([id, label]) => `<button type="button" role="tab" data-sheet-part="${id}" aria-selected="${id === part}" class="${id === part ? 'is-on' : ''}">${label}</button>`
@@ -215,6 +298,8 @@ function sheetHtml(player, sheet, title) {
     ${rollBox}${statsView(sheet)}`;
   } else if (part === 'comp') {
     body = `${rollBox}${skillsView(sheet, player)}`;
+  } else if (part === 'evo') {
+    body = progressView(sheet, player, mj);
   } else if (part === 'equip') {
     body = `${listView(sheet)}
     <section class="red-misc">
@@ -226,7 +311,6 @@ function sheetHtml(player, sheet, title) {
   } else {
     body = `<section class="red-misc">
       <label>Réputation ${num('reputation', sheet.reputation, 'min="0" max="10"')}</label>
-      <label>Points d’amélioration ${num('ip', sheet.ip, 'min="0"')}</label>
       <label class="wide">Blessures critiques <textarea data-path="injuries" rows="2" maxlength="2000">${esc(sheet.injuries)}</textarea></label>
       <label class="wide">Notes <textarea data-path="notes" rows="6" maxlength="10000">${esc(sheet.notes)}</textarea></label>
     </section>
@@ -235,12 +319,13 @@ function sheetHtml(player, sheet, title) {
   return `${title ? `<div class="eyebrow">${esc(title)}</div>` : ''}${hero(sheet)}${tabs}${body}`;
 }
 
-/** Fiche RED d'un joueur, éditable. */
-export function redSheetView(player, title = '') {
-  return `<form class="red-sheet panel" data-red-sheet="${player}" data-title="${esc(title)}" onsubmit="return false">${sheetHtml(
+/** Fiche RED d'un joueur, éditable. `mj` ajoute l'attribution des points d'amélioration. */
+export function redSheetView(player, title = '', { mj = false } = {}) {
+  return `<form class="red-sheet panel" data-red-sheet="${player}" data-title="${esc(title)}" ${mj ? 'data-mj' : ''} onsubmit="return false">${sheetHtml(
     player,
     loadSheet(player),
-    title
+    title,
+    mj
   )}</form>`;
 }
 
@@ -288,6 +373,7 @@ const grenadeWeapon = (id, qty = 1) => {
 function bindOne(form) {
   const player = form.dataset.redSheet;
   const title = form.dataset.title;
+  const mj = 'mj' in form.dataset;
   let lastRoll = '';
 
   const render = () => {
@@ -295,7 +381,7 @@ function bindOne(form) {
     const active = form.contains(document.activeElement) ? document.activeElement : null;
     const path = active?.dataset?.path;
     const typed = path && active.matches('input, textarea') ? active.value : null;
-    form.innerHTML = sheetHtml(player, loadSheet(player), title);
+    form.innerHTML = sheetHtml(player, loadSheet(player), title, mj);
     if (lastRoll && form.querySelector('[data-roll-result]')) form.querySelector('[data-roll-result]').innerHTML = lastRoll;
     const again = path && form.querySelector(`[data-path="${path}"]`);
     if (again) {
@@ -316,6 +402,10 @@ function bindOne(form) {
       if (!file) return;
       const portrait = await shrinkImage(file);
       if (portrait) update(sheet => (sheet.portrait = portrait));
+      return;
+    }
+    if (event.target.matches('[data-award-all]')) {
+      draftFor(player).all = event.target.checked;
       return;
     }
     const el = event.target.closest('[data-path]');
@@ -348,6 +438,24 @@ function bindOne(form) {
     if (filter) {
       showAll[player] = filter.dataset.skillFilter === 'all';
       return render();
+    }
+    const buy = event.target.closest('[data-buy-skill]');
+    if (buy) return update(sheet => buySkill(sheet, buy.dataset.buySkill));
+    if (event.target.closest('[data-buy-rank]')) return update(buyRank);
+    if (event.target.closest('[data-undo-progress]')) return update(sheet => undoLast(sheet, { mj }));
+    const points = event.target.closest('[data-award-points]');
+    if (points) {
+      draftFor(player).points = Number(points.dataset.awardPoints);
+      return render();
+    }
+    if (event.target.closest('[data-award]')) {
+      const draft = draftFor(player);
+      for (const other of draft.all ? otherPlayers(player) : []) {
+        const sheet = loadSheet(other);
+        award(sheet, draft.points);
+        saveSheet(other, sheet);
+      }
+      return update(sheet => award(sheet, draft.points));
     }
     const goTab = event.target.closest('[data-go-tab]');
     if (goTab) return window.dispatchEvent(new CustomEvent('fia:go', { detail: goTab.dataset.goTab }));
