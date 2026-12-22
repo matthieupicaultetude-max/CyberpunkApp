@@ -246,7 +246,7 @@ Dix sections dépliables : tests de compétence (DD, critiques, modificateurs, C
 Quatre menus, en bas sur mobile et à gauche sur ordinateur, chacun avec ses sous-menus en pastilles (`shell.js`) :
 
 - Joueur : **Perso** (Fiche · Création · Contacts · Dossier), **Table** (Jets · Battlemap), **Ville** (Carte · Lieux · Market · Corpos), **Règles**.
-- MJ : **Table** (Jets · Battlemap · Fiches J1/J2), **Ville** (Lieux · Carte · Market · Corpos), **PNJ**, **Règles**.
+- MJ : **Scénario**, **Table** (Jets · Battlemap · Fiches J1/J2), **Ville** (Lieux · Carte · Market · Corpos), **PNJ**, **Règles**.
 
 La fiche RED commence par un en-tête (portrait, pseudo, rôle, jauges PV et Humanité, Chance, PA, eb) puis se découpe en cinq parties : État, Compétences (filtre « Entraînées / Toutes »), Équipement, Parcours, Notes. Le portrait est réduit à 240 px avant d'être enregistré dans la fiche. Le badge de synchro et le changement de profil sont dans la barre du haut.
 
@@ -264,6 +264,14 @@ Onglet joueur **Perso > Création** : un assistant en 8 étapes qui suit le livr
 8. Récapitulatif puis « Créer ma fiche » (confirmation si une fiche existe déjà).
 
 Le brouillon est synchronisé (`fia-creation-<j1|j2>`) : on peut reprendre sur un autre appareil. Données dans `creation/` (`stat-templates.js`, `lifepath.js`, `packages.js`), logique pure dans `creation/model.js` (testée dans `tests/creation.test.mjs`), interface dans `creation/wizard.js`.
+
+## Scénario (préparation MJ)
+
+Menu **Scénario** du MJ : les actes sont des colonnes, les scènes des cartes. La bibliothèque (PNJ du bestiaire et contacts, rencontres, cartes, ambiances, lieux) se glisse sur une scène, ou dans un acte pour créer une scène. Les scènes, actes et PNJ se déplacent de la même façon ; « Retirer » apparaît en bas pendant le geste. Au doigt : appui long pour glisser, ou toucher un élément puis une scène.
+
+Une scène ouverte montre sa carte (preset de la battlemap ou grille vide) : on y pose chaque PNJ sur sa case. **Lancer** prépare la battlemap (avec une carte : remplace la table ; sans carte : ajoute les PNJ à la table actuelle), cache les PNJ aux joueurs et démarre l'ambiance, au choix. « Annuler » remet la table précédente.
+
+Données sous `fia-scenario-v1` (synchronisée, texte seulement : les cartes, portraits et ambiances sont référencés par identifiant). Règles pures dans `scenario/model.js` (testées), geste dans `scenario/drag.js`, interface dans `scenario/view.js`.
 
 ## Battlemap
 
