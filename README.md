@@ -108,13 +108,9 @@ Validation : compilation, accès joueurs/MJ, sept secteurs et 17 lieux, sélecti
 
 Le plan utilise désormais le repère 956 × 980 de l’image fournie par l’utilisateur. Les contours sont retracés visuellement et les repères repositionnés approximativement. Les routes fictives du précédent schéma sont supprimées. Les emplacements précis des lieux restent à valider.
 
-L’image de la conversation n’est pas accessible comme fichier dans l’exécuteur : aucun fond satellite fourni n’est donc présent dans le dépôt. MJ → Carte → « Importer la carte de référence » permet de sélectionner cette image complète en PNG/JPG/WebP, jusqu’à 20 Mo, sans recadrage. Le ratio doit correspondre à 956 × 980 (tolérance de 2 %).
+Le fond par défaut est `public/cartes/night-city.jpg`, affiché sur tous les appareils. Il est cadré depuis le haut sans déformation (`xMidYMin slice`), ce qui le cale sur les contours tracés en 956 × 980.
 
-Le Blob est conservé dans IndexedDB (`fia-map-assets`), commun aux profils du même navigateur et de la même origine. Il suit exactement les transformations des zones et repères. L’import est réservé à l’interface MJ ; un bouton permet de retirer le fond. Les joueurs voient le fond importé lorsqu’ils ouvrent leur carte. Sans fond, seuls les contours recalés sont affichés.
-
-Le fichier n’est pas envoyé à GitHub et ne se synchronise pas entre appareils. Pour un fond par défaut partagé par tous, il faut récupérer le fichier original dans le dépôt puis le publier comme ressource statique. Cette partie reste en attente de l’accès au fichier.
-
-Validation supplémentaire avec une image de test générée de 956 × 980 (pas l’image utilisateur) : import, validation du type, conservation du fond existant en cas d’image invalide, persistance IndexedDB après rechargement, affichage joueur, contrôles réservés au MJ, suppression du fond et rendu mobile. Les contrôles de carte précédents passent également.
+MJ → Ville → Carte → « Changer l’image de la carte » remplace ce fond par un PNG, JPG ou WebP jusqu’à 20 Mo, de toutes proportions. L’image choisie est conservée dans IndexedDB (`fia-map-assets`), sur cet appareil seulement. « Revenir à la carte par défaut » la supprime.
 
 ## Carte — section Corporations
 
